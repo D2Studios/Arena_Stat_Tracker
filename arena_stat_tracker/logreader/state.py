@@ -68,6 +68,7 @@ class GameObject:
     tapped: bool = False
     attached_to: Optional[int] = None
     counters: dict[str, int] = field(default_factory=dict)
+    loyalty: Optional[int] = None
     is_token: bool = False
     has_summoning_sickness: bool = False
     attack_state: str = ""     # Declared, Attacking (empty when not attacking)
@@ -76,9 +77,6 @@ class GameObject:
 
     @classmethod
     def from_msg(cls, o: dict) -> "GameObject":
-        counters = {}
-        for c in o.get("counters", []) or []:
-            counters[_strip("CounterType_", c.get("type"))] = c.get("count", 0)
         return cls(
             instance_id=o["instanceId"],
             grp_id=o.get("grpId", 0),
@@ -92,8 +90,7 @@ class GameObject:
             power=(o.get("power") or {}).get("value"),
             toughness=(o.get("toughness") or {}).get("value"),
             tapped=bool(o.get("isTapped")),
-            attached_to=o.get("attachedToId"),
-            counters=counters,
+            loyalty=(o.get("loyalty") or {}).get("value"),
             is_token=o.get("type") == "GameObjectType_Token",
             has_summoning_sickness=bool(o.get("hasSummoningSickness")),
             attack_state=_strip("AttackState_", o.get("attackState")),
@@ -240,6 +237,8 @@ class Game:
         self.starting_player: Optional[int] = None
         self.last_state_id = 0
         self.decision: Optional[Decision] = None
+        # Annotations Arena keeps up until it deletes them (attachments and counters), by id.
+        self._persistent: dict[int, dict] = {}
         self._root: dict[int, int] = {}   # instance id -> first instance id of that card
         self._controller: dict[int, int] = {}   # instance id -> last controller (survives deletes)
         self.damage_done = 0       # damage my cards dealt to the opponent
@@ -625,6 +624,7 @@ class Tracker:
         if gs.get("type") == "GameStateType_Full":
             g.objects.clear()
             g.zones.clear()
+            g._persistent.clear()
 
         info = gs.get("gameInfo")
         if info:
@@ -648,6 +648,8 @@ class Tracker:
             ps.team = p.get("teamId", ps.team)
             if "lifeTotal" in p:
                 ps.life = p["lifeTotal"]
+            elif "startingLifeTotal" in p:
+                ps.life = 0         # Arena leaves out numbers that are 0
             ps.starting_life = p.get("startingLifeTotal", ps.starting_life)
 
         for z in gs.get("zones", []) or []:
@@ -663,6 +665,13 @@ class Tracker:
 
         for iid in gs.get("diffDeletedInstanceIds", []) or []:
             g.objects.pop(iid, None)
+
+        for aid in gs.get("diffDeletedPersistentAnnotationIds", []) or []:
+            g._persistent.pop(aid, None)
+        for ann in gs.get("persistentAnnotations", []) or []:
+            if {"AnnotationType_Attachment", "AnnotationType_Counter"} & set(ann.get("type") or []):
+                g._persistent[ann.get("id", 0)] = ann
+        self._apply_persistent(g)
 
         old_turn = g.turn
         if gs.get("turnInfo"):
@@ -682,6 +691,31 @@ class Tracker:
         if g.over and not getattr(g, "_over_emitted", False):
             g._over_emitted = True  # type: ignore[attr-defined]
             self._emit("game_over")
+
+    def _apply_persistent(self, g: Game) -> None:
+        """Put attachments and counters on the objects they belong to."""
+        hosts: dict[int, int] = {}
+        counters: dict[int, dict[str, int]] = {}
+        for ann in g._persistent.values():
+            types, ids = ann.get("type") or [], ann.get("affectedIds") or []
+            if not ids:
+                continue
+            if "AnnotationType_Attachment" in types:
+                hosts[ann.get("affectorId", 0)] = ids[0]
+            if "AnnotationType_Counter" in types:
+                det = _details(ann)
+                name = self._counter_name(det.get("counter_type", 0))
+                for iid in ids:
+                    counters.setdefault(iid, {})[name] = det.get("count", 0)
+        for obj in g.objects.values():
+            obj.attached_to = hosts.get(obj.instance_id)
+            obj.counters = counters.get(obj.instance_id, {})
+            if obj.loyalty is not None:
+                obj.counters["Loyalty"] = obj.loyalty
+
+    def _counter_name(self, kind: int) -> str:
+        named = getattr(self.cards, "counter_name", None)
+        return (named(kind) if named else "") or {1: "+1/+1", 2: "-1/-1"}.get(kind, "counter")
 
     def _note_seen(self, g: Game, obj: GameObject) -> None:
         """Record cards the opponent has shown, and cards I've put into play."""

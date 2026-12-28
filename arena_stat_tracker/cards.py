@@ -113,7 +113,7 @@ class CardDB:
         uri = "file:" + path.replace("\\", "/") + "?mode=ro"
         self._conn = sqlite3.connect(uri, uri=True, check_same_thread=False)
         for typ, val, loc_id in self._conn.execute("SELECT Type, Value, LocId FROM Enums"):
-            if typ in ("CardType", "SubType", "SuperType"):
+            if typ in ("CardType", "SubType", "SuperType", "CounterType"):
                 name = self._loc(loc_id)
                 if name:
                     self._enum_names[(typ, val)] = name
@@ -163,6 +163,10 @@ class CardDB:
             power=str(power or ""),
             toughness=str(tough or ""),
         )
+
+    def counter_name(self, kind: int) -> str:
+        """Arena's name for a counter type number ("+1/+1", "Loyalty"), or "" if unknown."""
+        return self._enum_names.get(("CounterType", kind), "")
 
     # ---------- Scryfall ----------
     def _from_scryfall(self, grp_id: int) -> Optional[Card]:
