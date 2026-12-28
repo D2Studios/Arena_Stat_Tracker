@@ -619,7 +619,7 @@ def test_dashboard_has_a_view_per_game_type():
     assert data["views"]["standard-bo3"]["scopes"]["all"]["record"]["matches"] == 1
     page = render_html(data)
     assert 'id="types"' in page and "By game type" in page and "not named" in page
-    assert page.count('data-gt="historic-bo1"') == 7       # the button and six sections
+    assert page.count('data-gt="historic-bo1"') == 9       # the button and eight sections
     one = render_html(build_data(_stats_db()))             # one type only: no buttons
     assert 'id="types"' not in one and "By game type" not in one
 

@@ -9,6 +9,10 @@ Everything the tracker reads and works out stays in its data folder on your PC (
 and decks, replays of your games, and your stats dashboard. Nothing in that folder is uploaded unless you turn on
 sharing (below).
 
+The **Stat card** is a picture made on your PC. It is only shared if you post it yourself, and it never shows opponents'
+names or decks. **Save video** works the same way: the opponent's name is left out unless you tick the box, though their
+cards are part of the replay. The **Stream overlay** is off until you turn it on, and shows only your own record, streak and rank.
+
 ## What the app connects to
 
 | When | Where | What is sent |

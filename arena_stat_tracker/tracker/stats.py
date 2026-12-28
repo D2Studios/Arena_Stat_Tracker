@@ -19,6 +19,7 @@ from ..guesser.guess import is_off_meta
 from .history import _clip, match_rows
 
 RANKS = ["Bronze", "Silver", "Gold", "Platinum", "Diamond", "Mythic"]
+UNNAMED = "Unnamed deck"
 UNCLEAR = "Unclear (too few cards seen)"
 NOT_NAMED = "Not named (only Standard decks are)"
 
@@ -75,7 +76,7 @@ def deck_family(name: str) -> str:
 def _deck_label(r: dict) -> str:
     if r["deck_name"]:
         return deck_family(r["deck_name"])
-    return f"Unnamed {r['my_archetype']}" if r["my_archetype"] else "Unnamed deck"
+    return f"Unnamed {r['my_archetype']}" if r["my_archetype"] else UNNAMED
 
 
 def _day(ms: Optional[int]) -> Optional[dt.date]:

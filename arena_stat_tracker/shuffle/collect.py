@@ -119,12 +119,27 @@ class _GameNotes:
 def rank_label(info: dict) -> str:
     """'Gold 4', 'Mythic' ... from Arena's RankGetCombinedRankInfo answer (constructed)."""
     cls = info.get("constructedClass") or ""
+    if not cls and info.get("constructedLevel"):
+        cls = "Bronze"          # Arena leaves out values that are 0, and Bronze is class 0
     if not cls or cls == "Unranked":
         return ""
     if cls == "Mythic":
         return "Mythic"
     lvl = info.get("constructedLevel")
     return f"{cls} {lvl}" if lvl else cls
+
+
+def rank_progress(info: dict, steps: dict[str, int]) -> dict:
+    """{"rank": "Gold 4", "step": 2, "steps": 6}; Mythic has its place or percentile instead of steps."""
+    rank = rank_label(info)
+    if not rank:
+        return {}
+    if rank == "Mythic":
+        place, pct = info.get("constructedLeaderboardPlace"), info.get("constructedPercentile")
+        return {"rank": f"Mythic #{place}" if place else f"Mythic {pct:.0f}%" if pct else "Mythic"}
+    # Every rank but Arena's starter one has six steps; a step of 0 isn't in the log.
+    return {"rank": rank, "step": info.get("constructedStep") or 0,
+            "steps": steps.get(rank) or (5 if rank.startswith("Spark") else 6)}
 
 
 class ShuffleTracker(Tracker):
@@ -136,10 +151,19 @@ class ShuffleTracker(Tracker):
         self.land_types: dict[int, bool] = {}   # grp -> is land, learned from game objects
         self._grp_of: dict[int, int] = {}       # instance id -> last grpId seen (survives deletes)
         self.rank = ""                          # latest constructed rank Arena reported
+        self.rank_info: dict = {}               # the same with its progress, for the stream overlay
+        self._rank_steps: dict[str, int] = {}   # rank -> steps to the next one, from Arena
 
     def feed(self, ev) -> None:
         if ev.label.startswith("RankGetCombinedRankInfo") and isinstance(ev.payload, dict):
             self.rank = rank_label(ev.payload) or self.rank
+            self.rank_info = rank_progress(ev.payload, self._rank_steps) or self.rank_info
+            super().feed(ev)
+            self._emit("state")     # Arena reports it after a match, when nothing else is happening
+            return
+        if ev.label.startswith("RankGetSeasonAndRankDetail") and isinstance(ev.payload, dict):
+            for r in ev.payload.get("constructedRankInfo") or []:
+                self._rank_steps[f"{r.get('rankClass') or 'Bronze'} {r.get('level')}"] = r.get("steps") or 0
         super().feed(ev)
 
     def reset(self) -> None:

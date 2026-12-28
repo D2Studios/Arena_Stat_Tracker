@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 from .. import paths
-from . import FAN_NOTICE, PRIVACY_URL, guesswin, share, update
+from . import FAN_NOTICE, PRIVACY_URL, guesswin, share, stream, update
 
 ARENA_HELP = ("In Arena: Options (gear) > Account > tick \"Detailed Logs (Plugin Support)\", "
               "then restart Arena.")
@@ -168,6 +168,13 @@ def run_window(minimized: bool = False) -> int:
     tk.Button(foot, text="Privacy", command=lambda: open_file(PRIVACY_URL), font=small, relief="flat",
               cursor="hand2", bg=BG, fg=MUTED, activebackground=CARD, activeforeground="#ffffff").pack(side="right")
     watcher: list[Optional[subprocess.Popen]] = [None]
+    overlay = stream.Updater()
+
+    def overlay_tick() -> None:
+        try:
+            overlay.tick()          # does nothing until the stream overlay is turned on
+        finally:
+            root.after(stream.TICK_MS, overlay_tick)
 
     def refresh() -> None:
         s = check_setup()
@@ -213,6 +220,7 @@ def run_window(minimized: bool = False) -> int:
                                              "Meta updated from MTGGoldfish. Dashboard updated.", True))
     btn("Data folder", lambda: open_file(paths.data_dir()))
     btn("Sharing...", lambda: sharing_dialog(root, font, status, refresh))
+    btn("Stream overlay...", lambda: stream.open_dialog(root, font, overlay.tick, open_file))
     guess_btn = btn("Deck guess: off", lambda: toggle_guess()) if guesswin.available() else None
     guess_win: list = [None]
 
@@ -311,6 +319,7 @@ def run_window(minimized: bool = False) -> int:
     except Exception:
         pass
     refresh()
+    overlay_tick()
     check_updates()
     if minimized:
         root.iconify()
