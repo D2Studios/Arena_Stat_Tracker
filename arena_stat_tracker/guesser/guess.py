@@ -19,12 +19,35 @@ sideboard cards count too.
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass, field
 from typing import Any, Iterable, Optional
 
 from .meta import BASIC_LANDS, Archetype, Meta, norm
 
 OTHER = "Something else (off-meta)"
+
+# How an off-meta opponent is named in the stats.
+OFF_META = "Off-meta deck"
+OFF_META_JACE = "Off meta - Jace"
+# "Jace, Reality Sculptor", "Jace Reawakened", "The Theorist, Jace Beleren", but not
+# "Jace's Machinations" or "Oath of Jace".
+_JACE = re.compile(r"(?:^|, |// )Jace\b(?!['\u2019]s)")
+
+
+def off_meta_name(cards: Iterable[str]) -> str:
+    """The name for an off-meta deck that showed these cards: its own one with a Jace planeswalker."""
+    return OFF_META_JACE if any(_JACE.search(c or "") for c in cards) else OFF_META
+
+
+def is_off_meta(name: Optional[str]) -> bool:
+    return (name or "").strip().lower() in (OFF_META.lower(), OFF_META_JACE.lower())
+
+
+def answer_name(guess: dict) -> str:
+    """A graded guess's answer as the stats show it ("" when there is none)."""
+    answer = guess.get("answer") or ""
+    return guess.get("off_meta_name") or OFF_META if answer == OTHER else answer
 
 
 @dataclass

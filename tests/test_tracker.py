@@ -348,6 +348,8 @@ def test_deck_guess_switch_and_lines(tmp_path, monkeypatch):
     head, rows = guesswin.lines_for(snap)
     assert head == "From 2 cards they've shown"
     assert rows == [("Azorius Control", "62%"), ("Mono-Red", "20%"), ("Off-meta deck", "18%")]
+    jace = guesswin.lines_for(dict(snap, opponent_cards_seen=[{"name": "Jace Reawakened"}]))[1]
+    assert jace[-1] == ("Off meta - Jace", "18%")
     assert "Update meta" in guesswin.lines_for(dict(snap, opponent_guess={"no_meta": True}))[0]
 
 
@@ -367,6 +369,7 @@ def test_deck_styles_sessions_and_odd_card():
     from arena_stat_tracker.tracker.stats import current_session, deck_style, style_summary
     assert deck_style("Azorius Control") == "control" and deck_style("Mono-Red Aggro") == "aggro"
     assert deck_style("Dimir Reanimator") == "combo" and deck_style("Golgari Midrange") == "midrange"
+    assert deck_style("Off meta - Jace") == ""
     assert deck_style("Off-meta deck") == "" and deck_style("") == ""
     assert deck_style("Azorius Momo", {"azorius momo": "control"}) == "control"
     h = 3600 * 1000
@@ -513,6 +516,8 @@ def test_opponent_repeats_runs_and_chance():
 
 
 def test_opponent_repeats_edge_cases():
+    from arena_stat_tracker.tracker.stats import known_deck
+    assert known_deck("Off meta - Jace") == ""          # different brews, not one deck
     from arena_stat_tracker.tracker.stats import opponent_repeats, render_repeats
     for rows in ([], _opp_rows("Red"), _opp_rows("Red", None, "Red")):
         d = opponent_repeats(rows)

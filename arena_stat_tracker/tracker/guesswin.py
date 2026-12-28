@@ -15,7 +15,7 @@ import os
 from typing import Optional
 
 from .. import paths
-from ..guesser.guess import OTHER
+from ..guesser.guess import OTHER, off_meta_name
 from ..overlay.guessscore import GuessScore
 from . import update
 
@@ -77,7 +77,8 @@ def lines_for(snap: Optional[dict], n: int = 3) -> tuple[str, list[tuple[str, st
     g = snap.get("opponent_guess") or {}
     if g.get("no_meta"):
         return "No meta yet: click Update meta in Arena Stat Tracker.", []
-    seen = len({c.get("name") for c in snap.get("opponent_cards_seen") or []})
+    names = {c.get("name") for c in snap.get("opponent_cards_seen") or []}
+    seen, off_meta = len(names), off_meta_name(names)
     if not seen:
         return "No opponent cards seen yet", []
     rows = []
@@ -85,10 +86,10 @@ def lines_for(snap: Optional[dict], n: int = 3) -> tuple[str, list[tuple[str, st
         p = float(a.get("probability") or 0)
         if p < 0.01:
             continue
-        rows.append(("Off-meta deck" if a.get("name") == OTHER else a.get("name", "?"), f"{round(100 * p)}%"))
+        rows.append((off_meta if a.get("name") == OTHER else a.get("name", "?"), f"{round(100 * p)}%"))
     other = float(g.get("other_probability") or 0)
-    if other >= 0.05 and all(r[0] != "Off-meta deck" for r in rows):
-        rows.append(("Off-meta deck", f"{round(100 * other)}%"))
+    if other >= 0.05 and all(r[0] != off_meta for r in rows):
+        rows.append((off_meta, f"{round(100 * other)}%"))
     return f"From {seen} card{'s' if seen != 1 else ''} they've shown", rows
 
 

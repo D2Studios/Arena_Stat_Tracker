@@ -15,6 +15,7 @@ import sqlite3
 from collections import Counter, OrderedDict
 from typing import Callable, Optional
 
+from ..guesser.guess import is_off_meta
 from .history import _clip, match_rows
 
 RANKS = ["Bronze", "Silver", "Gold", "Platinum", "Diamond", "Mythic"]
@@ -283,7 +284,7 @@ def style_overrides(path: Optional[str] = None) -> dict:
 def deck_style(name: str, overrides: Optional[dict] = None) -> str:
     """control / aggro / combo / midrange, or "" when the deck is unknown or off-meta."""
     n = (name or "").strip().lower()
-    if not n or n in ("off-meta deck", "unclear", "other"):
+    if not n or n in ("unclear", "other") or is_off_meta(n):
         return ""
     if overrides and n in overrides:
         return overrides[n]
@@ -351,7 +352,7 @@ def known_deck(name: Optional[str]) -> str:
     """The opponent deck's name, or "" when it's unclear or off-meta: two off-meta decks in a
     row are usually two different decks, so they can't count as the same one."""
     n = (name or "").strip()
-    return "" if n.lower() in ("", "off-meta deck", "unclear", "other") else n
+    return "" if n.lower() in ("", "unclear", "other") or is_off_meta(n) else n
 
 
 def opponent_repeats(rows: list[dict], trials: int = REPEAT_TRIALS) -> dict:

@@ -15,18 +15,17 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Optional
 
-from ..guesser.guess import OTHER
+from ..guesser.guess import OFF_META, OTHER, answer_name  # noqa: F401 (OFF_META re-exported)
 from .collect import AccuracyGame
 
 UNCLEAR = "Unclear (too few cards seen)"
-OFF_META = "Off-meta deck"
 
 
 def opponent_deck(r: AccuracyGame) -> str:
     g = r.guess or {}
     if not g.get("answer") or not g.get("settled"):
         return UNCLEAR
-    return OFF_META if g["answer"] == OTHER else g["answer"]
+    return answer_name(g)
 
 
 def my_deck(r: AccuracyGame) -> str:

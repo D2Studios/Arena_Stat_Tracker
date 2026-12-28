@@ -14,11 +14,11 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from typing import Optional
 
+from ..guesser.guess import answer_name, is_off_meta
 from ..shuffle.analyze import _draw_land_sums, _kept_lands, game_flags, opener_dist
 from ..shuffle.collect import GameRecord
 
 UNCLEAR = "Unclear (too few cards seen)"
-OFF_META = "Off-meta deck"
 RANKS = ["Bronze", "Silver", "Gold", "Platinum", "Diamond", "Mythic"]
 
 
@@ -95,8 +95,7 @@ def _opp_deck(a) -> str:
     g = getattr(a, "guess", None) or {}
     if not g.get("answer") or not g.get("settled"):
         return UNCLEAR
-    from ..guesser.guess import OTHER
-    return OFF_META if g["answer"] == OTHER else g["answer"]
+    return answer_name(g)
 
 
 def _my_deck(a) -> str:
@@ -262,7 +261,7 @@ def headlines(s: dict) -> list[str]:
     if rk and rk["start"] != rk["end"]:
         word = "Climbed" if rk["moved"] > 0 else "Dropped"
         lines.append((5 + abs(rk["moved"]), f"{word} from {rk['start']} to {rk['end']}."))
-    od = {k: v for k, v in (s.get("opp_decks") or {}).items() if k not in (UNCLEAR, OFF_META)}
+    od = {k: v for k, v in (s.get("opp_decks") or {}).items() if k != UNCLEAR and not is_off_meta(k)}
     if od:
         top, r = next(iter(od.items()))
         if r["games"] >= 3:

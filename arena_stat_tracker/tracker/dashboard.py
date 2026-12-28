@@ -17,6 +17,7 @@ from typing import Optional
 
 from . import FAN_NOTICE, db, replays
 from ..gametypes import is_standard
+from ..guesser.guess import OFF_META, OFF_META_JACE
 from .history import match_rows
 from .stats import (MIN_LUCK_MATCHES, OFF_P, STYLE_LABELS, STYLES, _deck_label, _wl, current_session, damage_totals, deck_stats,
                     even_odds_p, luck_pct, matchup_stats, opponent_repeats, rank_history, rank_value, repeats_line,
@@ -265,9 +266,10 @@ def meta_view(conn: sqlite3.Connection, meta_path: Optional[str] = None,
         decks.append({"rank": i, "name": a.name, "colors": a.colors, "share": a.meta_share,
                       "faced": len(mine), "faced_share": len(mine) / len(called) if called else None,
                       "record": _wl(mine), "key_cards": a.key_cards[:4]})
-    off = faced.pop("off-meta deck", [])
+    jace = faced.pop(OFF_META_JACE.lower(), [])
+    off = faced.pop(OFF_META.lower(), []) + jace
     return {"decks": decks, "source": meta.source or "MTGGoldfish", "age_days": meta.age_days,
-            "faced_total": len(called), "off_meta": {"faced": len(off), "record": _wl(off)},
+            "faced_total": len(called), "off_meta": {"faced": len(off), "record": _wl(off), "jace": len(jace), "jace_record": _wl(jace)},
             "others": sorted(({"name": k, "faced": len(v), "record": _wl(v)} for k, v in faced.items()),
                              key=lambda d: -d["faced"])}
 
@@ -730,7 +732,9 @@ def render_html(data: dict) -> str:
             meta_body = (f'<div class="card">{_table(["#", "Deck", "Colors", "Meta share", "You faced it", "Your W-L", "Your win%", "Key cards"], mrows)}'
                          f'<div class="muted">Meta share is from {E(mv["source"])} ({E(when)}). "You faced it" counts matches '
                          f'where the cards they showed made their deck clear: {mv["faced_total"]} of your matches. Off-meta decks: '
-                         f'{om["faced"]} ({_rec(om["record"])}).</div></div>')
+                         f'{om["faced"]} ({_rec(om["record"])})'
+                         + (f', of which {om["jace"]} with a Jace planeswalker ({_rec(om["jace_record"])})' if om["jace"] else "")
+                         + '.</div></div>')
         else:
             meta_body = ('<div class="card muted">No meta list yet. Run <b>arena-deck update</b> to download the '
                          'current Standard meta from MTGGoldfish, then reopen your stats.</div>')

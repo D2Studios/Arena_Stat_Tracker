@@ -21,6 +21,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Any, Callable, Iterable, Optional
 
 from .. import paths
+from ..guesser.guess import OFF_META_JACE, off_meta_name
 from ..logreader.parser import OTHER_JSON, iter_log_events
 from ..logreader.state import Game, Match, Tracker, _strip
 from .journal import accuracy_dir
@@ -309,9 +310,21 @@ def save_games(recs: list[AccuracyGame], path: Optional[str] = None) -> None:
     os.replace(tmp, path)
 
 
+def name_off_meta(recs: list[AccuracyGame]) -> list[AccuracyGame]:
+    """Note on each graded game the name its opponent's deck gets if it's off-meta, from every
+    card shown in the match (so all games of a Bo3 agree). Runs on load, so older games get it too."""
+    seen: dict[str, set] = {}
+    for r in recs:
+        seen.setdefault(r.match_id, set()).update(r.final_seen)
+    for r in recs:
+        if r.guess and off_meta_name(seen[r.match_id]) == OFF_META_JACE:
+            r.guess["off_meta_name"] = OFF_META_JACE
+    return recs
+
+
 def load_games(path: Optional[str] = None) -> list[AccuracyGame]:
     path = path or history_path()
     if not os.path.exists(path):
         return []
     with open(path, encoding="utf-8") as fh:
-        return [AccuracyGame.from_dict(d) for d in json.load(fh)]
+        return name_off_meta([AccuracyGame.from_dict(d) for d in json.load(fh)])

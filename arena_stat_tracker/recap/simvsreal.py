@@ -9,7 +9,8 @@ from __future__ import annotations
 from collections import defaultdict
 from typing import Optional
 
-from .build import OFF_META, UNCLEAR, _my_deck, _opp_deck, _pct
+from ..guesser.guess import is_off_meta
+from .build import UNCLEAR, _my_deck, _opp_deck, _pct
 
 
 def _key(name: str) -> str:
@@ -49,7 +50,7 @@ def compare(deck: str, acc_games: list, period=None, history: Optional[dict] = N
     num = den = 0.0
     for r in rows:
         n = r["real_wins"] + r["real_losses"]
-        if n and r["sim"] is not None and r["opp"] not in (UNCLEAR, OFF_META):
+        if n and r["sim"] is not None and r["opp"] != UNCLEAR and not is_off_meta(r["opp"]):
             num += r["sim"] * n
             den += n
     tw = sum(r["real_wins"] for r in rows)

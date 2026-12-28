@@ -18,7 +18,7 @@ import os
 import time
 from typing import Optional
 
-from ..guesser.guess import OTHER
+from ..guesser.guess import OFF_META_JACE, OTHER, off_meta_name
 
 SETTLED_P = 0.75
 MIN_CARDS = 4
@@ -65,7 +65,8 @@ def live_guess(snap: Optional[dict]) -> str:
     if not name or not (snap.get("opponent_cards_seen") or []):
         return ""
     if name == OTHER:
-        return "off-meta deck?"
+        jace = off_meta_name(c.get("name") for c in snap["opponent_cards_seen"]) == OFF_META_JACE
+        return f"{OFF_META_JACE}?" if jace else "off-meta deck?"
     return f"{name} ({round(100 * p)}%)"
 
 
