@@ -6,7 +6,8 @@ It reads the log file Arena writes on your PC (`Player.log`), keeps every game y
 local database, and shows your stats in a dashboard page: record, rank by day, play vs draw,
 each deck and every version of it, matchups, land luck (flood and screw against a fair
 shuffle), total damage done and taken, and how often you face each meta deck. You can also replay finished
-games move by move. Standard Bo1, Bo3 and every other format are kept
+games move by move, save a replay as a video, and see your wildest games, how often you win when you draw each
+card, how far you are from Mythic, and a picture of your week to share. Standard Bo1, Bo3 and every other format are kept
 separate; opponent decks are named in Standard only.
 
 ## What it does and doesn't do
@@ -28,6 +29,8 @@ separate; opponent decks are named in Standard only.
   sends nothing about you).
 - **Replays** ask [Scryfall](https://scryfall.com) for card pictures when you open one. Only the
   cards' names and sets are sent.
+- **Stream overlay**, off by default: a page for OBS with your own record, streak and rank. Nothing about the
+  opponent, and no web requests.
 - No live play advice. The optional **Deck guess** switch (off by default) opens a small
   always-on-top window that shows the opponent's likely deck during a game, worked out on your
   PC from the cards they've shown and the public Standard meta (click Update meta once first). The
@@ -56,7 +59,7 @@ The full source is here, and the Store package is built from it by the
 
 Start **Arena Stat Tracker**. It watches Arena's log while it runs (optionally from Windows
 startup) and rebuilds the dashboard after each game. Buttons: Open my stats, Read past games
-(imports what's still in Arena's logs), Update meta, Data folder, Sharing..., Deck guess
+(imports what's still in Arena's logs), Update meta, Data folder, Sharing..., Stream overlay..., Deck guess
 (not in the Microsoft Store version)
 
 ## Updates

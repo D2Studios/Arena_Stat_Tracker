@@ -71,7 +71,7 @@ footer button:focus-visible,footer select:focus-visible,#seek:focus-visible{outl
 JS = r"""
 const $=id=>document.getElementById(id),T={tap:1,sick:2,att:4,blk:8,tok:16,cre:32,land:64};
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e};
-let R=null,frames=[],at=0,timer=null,pics={},entries=[];
+let R=null,ready=null,frames=[],at=0,timer=null,pics={},entries=[];
 const PHASE={Beginning:'Beginning',Main1:'Main phase 1',Combat:'Combat',Main2:'Main phase 2',Ending:'End of turn'};
 const phase=p=>{const s=(p||'').split('/');return s[1]==='Upkeep'||s[1]==='Draw'?s[1]:PHASE[s[0]]||''};
 
@@ -84,7 +84,7 @@ window.REPLAY=async b64=>{
 };
 function fail(t){$('msg').textContent=t;$('msg').hidden=false;document.querySelectorAll('.app').forEach(e=>e.hidden=true)}
 function open_(){
-  const id=location.hash.slice(1);
+  const id=location.hash.slice(1).split('&')[0];
   if(!/^[\w-]+$/.test(id))return fail('Pick a game to watch from Match history on your stats page.');
   const s=el('script');s.src='replays/'+id+'.js';s.onerror=()=>fail('No replay is saved for this game.');document.head.append(s);
 }
@@ -95,7 +95,13 @@ function start(r){
   $('res').textContent=[{win:'Win',loss:'Loss',draw:'Draw'}[r.result],{1:'on the play',0:'on the draw'}[r.play],
     r.ms?new Date(r.ms).toLocaleString([], {dateStyle:'medium',timeStyle:'short'}):''].filter(Boolean).join(' · ');
   document.title=$('title').textContent;
-  $('seek').max=frames.length-1;buildLog();go(0);pictures();
+  $('seek').max=frames.length-1;buildLog();go(0);ready=pictures();
+  // A highlight's link says where to start, and for Save video also where to stop.
+  const q=new URLSearchParams(location.hash.split('&').slice(1).join('&'));
+  if(q.has('from'))go(Math.max(0,turnStart(+q.get('from'))));
+  if(q.has('to')){openVideo();$('vfrom').value=q.get('from');$('vto').value=q.get('to');$('vspeed').value=q.get('speed')||'1300';
+    for(const [id,back] of [['vfrom',0],['vto',$('vto').options.length-1],['vspeed',1]])if($(id).selectedIndex<0)$(id).selectedIndex=back;
+    $('vtext').value=(q.get('title')||'').slice(0,40);vinfo()}
 }
 function buildLog(){
   const log=$('log'),turns=$('turns');let last=-1;
@@ -221,16 +227,16 @@ function toggle(){if(timer)return pause();if(at>=frames.length-1)go(0);$('play')
 // ---- save as a video ----
 // The board is drawn on a canvas and turned into a video by the browser. Nothing is uploaded.
 // Browsers with a video encoder (WebCodecs) make it faster than it plays; the rest record it in real time.
-const SHAPES={wide:[1920,1080],tall:[1080,1920]},HOLD=2500,FPS=30;
+const SHAPES={wide:[1920,1080],tall:[1080,1920]},HOLD=2500,INTRO=2000,FPS=30;
 let rec=null;
 const turnStart=t=>frames.findIndex(f=>f.t===t),turnEnd=t=>frames.map(f=>f.t).lastIndexOf(t);
 function clip(){
   const a=turnStart(+$('vfrom').value),b=turnEnd(+$('vto').value);
   return {from:Math.min(a,b),to:Math.max(a,b),ms:+$('vspeed').value,shape:$('vshape').value,
-    me:$('vme').value.trim()||'Me',opp:$('vopp').checked&&R.opp?R.opp.split('#')[0]:'Opponent'};
+    title:$('vtext').value.trim(),me:$('vme').value.trim()||'Me',opp:$('vopp').checked&&R.opp?R.opp.split('#')[0]:'Opponent'};
 }
 const mmss=ms=>{const s=Math.round(ms/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
-const lengthOf=c=>(c.to-c.from+1)*c.ms+HOLD;
+const lengthOf=c=>(c.title?INTRO:0)+(c.to-c.from+1)*c.ms+HOLD;
 const encoding=(W,H)=>({codec:'avc1.640028',width:W,height:H,bitrate:5e6,framerate:FPS,avc:{format:'avc'}});
 async function canEncode(W,H){try{return !!window.VideoEncoder&&(await VideoEncoder.isConfigSupported(encoding(W,H))).supported}catch(e){return false}}
 async function vinfo(){
@@ -329,6 +335,14 @@ function ending(x,W,H){
   x.fillStyle='#0d121bb0';x.fillRect(0,0,W,H);x.textAlign='center';x.textBaseline='middle';x.font='700 '+Math.round(W/8)+'px "Segoe UI",Inter,system-ui,sans-serif';
   x.fillStyle=R.result==='win'?'#5fd39a':R.result==='loss'?'#ff8a7a':'#fff';x.fillText(t,W/2,H/2);x.textAlign='start';
 }
+function opening(x,W,H,title){
+  x.fillStyle='#0d121bc8';x.fillRect(0,0,W,H);x.textAlign='center';x.textBaseline='middle';
+  let px=Math.round(W/11),lines;
+  do{x.font='700 '+px+'px "Segoe UI",Inter,system-ui,sans-serif';lines=[''];
+    for(const w of title.split(/\s+/)){const s=(lines.at(-1)+' '+w).trim();if(lines.at(-1)&&x.measureText(s).width>W*.86)lines.push(w);else lines[lines.length-1]=s}
+    px-=6}while(px>30&&(lines.length>3||lines.some(l=>x.measureText(l).width>W*.86)));
+  x.fillStyle='#ffd479';lines.forEach((l,k)=>x.fillText(l,W/2,H/2+(k-(lines.length-1)/2)*(px+6)*1.2));x.textAlign='start';
+}
 // Wraps encoded H.264 frames in an MP4 file: one video track, one chunk, index first so it can start playing at once.
 function mp4(samples,config,W,H){
   const u8=(...a)=>a,u16=n=>[n>>8&255,n&255],u32=n=>[n>>>24,n>>>16&255,n>>>8&255,n&255],str=t=>[...t].map(c=>c.charCodeAt(0)),zero=n=>Array(n).fill(0);
@@ -389,13 +403,14 @@ async function makeVideo(){
   const c=clip(),[W,H]=SHAPES[c.shape],job=rec={stop:false};
   $('vmake').disabled=true;$('vstatus').textContent='Loading card pictures...';
   try{
+    await ready;
     const imgs=await loadPictures(c),canvas=el('canvas'),still=el('canvas');canvas.width=still.width=W;canvas.height=still.height=H;
-    const x=canvas.getContext('2d'),sx=still.getContext('2d'),total=lengthOf(c);
+    const x=canvas.getContext('2d'),sx=still.getContext('2d'),total=lengthOf(c),intro=c.title?INTRO:0;
     sx.imageSmoothingQuality='high';
     let shown=-1;
     const draw=ms=>{
-      const n=Math.min(c.to-c.from,Math.floor(ms/c.ms)),end=ms>=(c.to-c.from+1)*c.ms&&c.to===frames.length-1,k=end?-2:n;
-      if(k!==shown){shown=k;paint(sx,W,H,c.from+n,c,imgs);if(end)ending(sx,W,H)}
+      const at=ms-intro,n=Math.max(0,Math.min(c.to-c.from,Math.floor(at/c.ms))),end=at>=(c.to-c.from+1)*c.ms&&c.to===frames.length-1,k=at<0?-3:end?-2:n;
+      if(k!==shown){shown=k;paint(sx,W,H,c.from+n,c,imgs);if(at<0)opening(sx,W,H,c.title);else if(end)ending(sx,W,H)}
       x.drawImage(still,0,0);x.fillStyle='#4c8dff';x.fillRect(0,H-6,W*Math.min(1,ms/total),6); // a recorder needs something moving
     };
     let blob;
@@ -416,7 +431,7 @@ const step=d=>{pause();go(at+d)};
 $('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);$('play').onclick=toggle;
 $('seek').oninput=e=>{pause();go(+e.target.value)};$('turns').onchange=e=>{pause();go(+e.target.value)};
 $('video').onclick=openVideo;$('vmake').onclick=makeVideo;$('vclose').onclick=closeVideo;
-['vfrom','vto','vspeed','vshape'].forEach(id=>$(id).onchange=vinfo);
+['vfrom','vto','vspeed','vshape'].forEach(id=>$(id).onchange=vinfo);$('vtext').oninput=vinfo;
 $('pclose').onclick=()=>$('pile').hidden=true;
 addEventListener('keydown',e=>{
   if(e.key==='Escape'){$('pile').hidden=true;closeVideo()}
@@ -445,6 +460,7 @@ BODY = """
 <label>From <select id="vfrom"></select></label><label>To <select id="vto"></select></label>
 <label>Shape <select id="vshape"><option value="wide">Wide (YouTube, Discord)</option><option value="tall">Tall (Shorts, TikTok, Reels)</option></select></label>
 <label>Speed <select id="vspeed"><option value="2400">Slow</option><option value="1300" selected>Normal</option><option value="600">Fast</option><option value="300">Very fast</option></select></label>
+<label>Opening title <input id="vtext" maxlength="40" placeholder="None"></label>
 <label>Your name in the video <input id="vme" maxlength="30"></label>
 <label class="chk"><input type="checkbox" id="vopp"> Show the opponent's name</label>
 <div id="vlen"></div><div class="btns"><button id="vmake">Make video</button><button id="vclose">Close</button></div><div id="vstatus" role="status"></div></div></div>

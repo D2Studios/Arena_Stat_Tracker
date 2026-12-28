@@ -19,10 +19,11 @@ arena-history --update       # read new games from Arena's logs and archived log
 arena-history --all --deck "Jeskai" --since 2026-12-01 --ranked
 arena-history --json          # for scripts
 arena-history decks           # record per deck, play/draw split, each deck version and what changed
-arena-history rank            # rank by day (start, end, record) and your peak
+arena-history rank            # rank by day (start, end, record), your peak and a forecast to Mythic
 arena-history types           # record per game type (Standard Bo1, Standard Bo3, Quick Draft Bo1...)
 arena-history decks --type "standard bo3"   # any view for one game type (bo1, historic, draft...)
 arena-history matchups --deck "Jeskai"   # your decks against each opponent deck
+arena-history cards --deck "Jeskai"   # how often you win when you draw each card
 arena-history repeats         # the same opponent deck in back-to-back matches, against chance
 ```
 
@@ -49,6 +50,21 @@ Opponent decks are the deck guesser's settled call; others show as "Unclear".
 Arena copies ("Jeskai Artifacts (3)") count with the original deck, each list as a version;
 Arena's default names ("Imported Deck (13)") stay separate.
 
+## Rank forecast
+
+The Rank page (and `arena-history rank`) says about how many more ranked matches you need to reach
+Mythic at your win rate, and at a few others, with the chance of making it before the season ends.
+
+- Your tier, step, the steps per tier and the season dates come from Arena's log, so the forecast starts
+  from the exact step you're on. The last reading is kept in `tracker\rank.json`.
+- Win rate: this season's ranked matches, or your last 50 ranked ones until the season has 20. It uses Bo1
+  or Bo3, whichever you play more. With fewer than 10 matches only the table of win rates shows.
+- Steps: a Bo1 win is +2 up to Gold and +1 in Platinum and Diamond, a loss is -1. Bo3 is +2 and -2.
+  Bronze losses are free, you can't drop out of a rank, and after moving up a tier your first 3 losses
+  can't drop you back. These rules aren't in the log; if Arena changes them, edit `arena_stat_tracker/tracker/forecast.py`.
+- The odds are worked out exactly from those rules, not simulated. They assume each match is a separate
+  coin flip at the same win rate.
+
 ## Replays
 
 Match history on the dashboard has a **Watch** link for each game that has a replay. It opens a page
@@ -68,6 +84,71 @@ a turn picker move through it.
 - Card pictures load from Scryfall when you open a replay (only card names and sets are sent). Offline,
   cards are plain tiles with their names.
 - Code: `arena_stat_tracker/tracker/replays.py` (recording), `arena_stat_tracker/tracker/replay_page.py` (the page).
+
+## Card win rates
+
+The dashboard's **Card win rates** page (and `arena-history cards`) shows, per deck, how often you won the
+games where you drew each card. It uses your own saved games only, so it works for games saved earlier too.
+
+- Counted per game, not per match. Drawn = in the hand you kept (less cards a mulligan put back) or drawn
+  during the game; cards fetched, exiled or milled don't count. Lands are left out.
+- A game counts for a card only if the card was in the deck that game. Cards no longer in the deck stay, tagged.
+- **Usual** is the win rate to expect in those games if the card made no difference. Plain "drawn against not
+  drawn" is unfair: whoever wins the longer games sees more cards, so every card looks good (or bad).
+- **Likely range** is the 95% range. **Chance by luck** is how often a card that makes no difference would land
+  at least that far from usual.
+- Under 20 games drawn there is no percentage. The list is sorted by games drawn, not win rate, because the
+  top of a win rate list is mostly luck. A card is named as standing out only if it passes a check that allows
+  for every card in the deck being tested at once.
+- Card names come from Arena's own card files. Code: `arena_stat_tracker/tracker/cardstats.py`.
+
+## Highlights
+
+The dashboard's **Highlights** page finds your wildest games by itself, best first, and the Overview shows up
+to three from the current session. **Watch** opens the replay where the moment starts. **Save video** opens it
+with the clip filled in: the turns, a speed that keeps it under a minute, and an opening title you can change.
+
+| Tag | When |
+| --- | --- |
+| Close call | Won after falling to 3 life or less |
+| Comeback | Won after trailing by 12 life or more (not if the opponent gave up while still far ahead) |
+| Huge turn | The opponent lost 20 or more life in one turn of a game you won |
+| Fast win | Won by damage in 4 of your own turns or fewer |
+| Giant creature, Army, Sky-high life | A creature with 15 power, 10 creatures, or 40 life in a game you won |
+| So close | Lost with the opponent at 1 or 2 life |
+| Marathon | 30 turns or more, counting both players' |
+
+The limits are at the top of `arena_stat_tracker/tracker/highlights.py`; on 191 real games about one in six got a tag.
+Only games with a replay count.
+
+## Stream overlay
+
+**Stream overlay...** in the app puts your record, streak and rank on your stream. Off until you turn it on.
+
+1. Press **Turn on**, then **Copy path**.
+2. In OBS add a **Browser** source, tick **Local file**, paste the path and type in the size the window shows.
+
+- **Record** counts this session (the default; a break of 2 hours starts a new one), today or this month, all
+  matches or ranked only. The streak covers the same matches. **Reset record** starts again from 0-0.
+- The record changes when a match ends, so a best of 3 counts once it's over. Rank and its progress dots
+  change when Arena reports them, a few seconds later.
+- The app has to be open. It shows only your own results: no opponent, no deck guess, no advice.
+- Files: `tracker\stream-overlay.html` (the page) and `stream-overlay.js` (the numbers). Code: `arena_stat_tracker/tracker/stream.py`.
+
+## Stat card
+
+The dashboard's **Stat card** page draws one picture of your week, season (calendar month) or year to post: record, a
+square per match, best deck, oddest luck, highest rank, best win streak and damage dealt. Wide (1920x1080) or tall
+(1080x1920); save it as a PNG or copy it. The browser makes it on your PC and nothing is uploaded.
+
+- It never shows opponents' names or decks. Your name is on it only if you type it, and the deck's name can be left off.
+- Best deck: the best record among decks with 5 or more matches, by the low end of the win rate's 95% range, so 60-40
+  beats 4-1. With no deck at 5 matches it shows the most played one.
+- Oddest luck: the least likely of your longest win and loss streaks (against a 50/50 player), how often you went first, short-on-lands and
+  flood counts, and the single game with the strangest first draws. You can pick another or leave it off. The least likely of
+  several usually looks odd by chance, so the card always gives the chance too.
+- Damage shows only when at least 90% of the period's games have it saved.
+- Code: `arena_stat_tracker/tracker/statcard.py`.
 
 ## Game types
 
@@ -108,7 +189,7 @@ arena-dashboard --no-open     # just write the page
 
 One self-contained HTML page (no server, no web requests): Overview (record, rank, play vs
 draw, land luck, your decks, rank by day, recent matches, top deck's matchups; filter All time /
-This week / Ranked only, and by game type), Match history, Decks (versions and every matchup), Rank, Land luck,
+This week / Ranked only, and by game type), Match history, Decks (versions and every matchup), Card win rates, Rank, Land luck,
 Meta (MTGGoldfish meta share next to how often you faced each deck and your record), Deck guesser (called by their turn 2).
 All stats lists every number the tools collect.
 Once the page exists, the watcher rebuilds it after each game, and the page reloads itself

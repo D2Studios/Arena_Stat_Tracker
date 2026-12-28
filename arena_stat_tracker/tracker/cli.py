@@ -28,11 +28,12 @@ def _card_names():
 
 def main(argv: Optional[list[str]] = None) -> int:
     ap = argparse.ArgumentParser(prog="arena-history", description=__doc__.splitlines()[0])
-    ap.add_argument("view", nargs="?", default="matches", choices=["matches", "decks", "rank", "matchups", "repeats", "types"],
+    ap.add_argument("view", nargs="?", default="matches", choices=["matches", "decks", "rank", "matchups", "repeats", "types", "cards"],
                     help="matches (default): match list; decks: record per deck and deck version; "
-                         "rank: rank by day; matchups: your decks against each opponent deck; "
+                         "rank: rank by day and a forecast to Mythic; matchups: your decks against each opponent deck; "
                          "repeats: the same opponent deck in back-to-back matches; "
-                         "types: record per game type (Standard Bo1, Standard Bo3, Historic Bo1...)")
+                         "types: record per game type (Standard Bo1, Standard Bo3, Historic Bo1...); "
+                         "cards: how often you win when you draw each card")
     ap.add_argument("--update", action="store_true",
                     help="read new games from your Arena logs (and archived logs) first")
     ap.add_argument("--last", type=int, default=25, help="how many matches to show (default 25)")
@@ -58,18 +59,25 @@ def main(argv: Optional[list[str]] = None) -> int:
     print(f"Game database: {db.count_games(conn)} game(s) "
           f"({s.new + a.new} new) in {args.db or db.db_path()}", file=sys.stderr)
     if args.view != "matches":
-        from . import stats
+        from . import forecast, stats
         if args.view == "decks":
             res = stats.deck_stats(conn, ranked_only=args.ranked, name_of=_card_names(), game_type=args.type)
             text = stats.render_decks([d for d in res if not args.deck or args.deck.lower() in d["deck"].lower()])
         elif args.view == "rank":
             res = stats.rank_history(conn, game_type=args.type)
-            text = stats.render_rank(res)
+            res["forecast"] = forecast.forecast(conn, forecast.read_rank())
+            text = stats.render_rank(res) + "\n" + forecast.render(res["forecast"])
         elif args.view == "repeats":
             # Only a game type can be picked (each has its own matchmaking); leaving out anything
             # else would put matches next to each other that weren't.
             res = stats.opponent_repeats(match_rows(conn, game_type=args.type))
             text = stats.render_repeats(res)
+        elif args.view == "cards":
+            from . import cardstats
+            from .dashboard import _shuffle_recs
+            rows = match_rows(conn, deck=args.deck, ranked_only=args.ranked, game_type=args.type)
+            res = cardstats.card_stats(_shuffle_recs(conn, {r["match_id"] for r in rows}), cardstats.card_info())
+            text = cardstats.render_cards(res, stats._table)
         elif args.view == "types":
             res = stats.type_stats(match_rows(conn, deck=args.deck, ranked_only=args.ranked, game_type=args.type))
             text = stats.render_types(res)

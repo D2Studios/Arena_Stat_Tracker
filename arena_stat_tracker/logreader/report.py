@@ -133,11 +133,13 @@ def _draw_stats(game: Game, cards: Optional[CardDB]) -> Optional[dict]:
 def tracker_snapshot(tracker: Tracker, cards: Optional[CardDB]) -> dict:
     m, g = tracker.current_match, tracker.current_game
     name = getattr(tracker, "deck_name", "")
+    rank = getattr(tracker, "rank_info", {})
     if not m or not g:
-        return {"in_game": False, "my_deck_name": name}
+        return {"in_game": False, "my_deck_name": name, "my_rank": rank}
     snap = game_snapshot(m, g, cards)
     snap["in_game"] = not g.over
     snap["my_deck_name"] = name
+    snap["my_rank"] = rank
     return snap
 
 

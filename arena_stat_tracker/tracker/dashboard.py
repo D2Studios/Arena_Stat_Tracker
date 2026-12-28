@@ -15,7 +15,7 @@ import os
 import sqlite3
 from typing import Optional
 
-from . import FAN_NOTICE, db, replays
+from . import FAN_NOTICE, cardstats, db, forecast, highlights, replays, statcard
 from ..gametypes import is_standard
 from ..guesser.guess import OFF_META, OFF_META_JACE
 from .history import match_rows
@@ -24,11 +24,13 @@ from .stats import (MIN_LUCK_MATCHES, OFF_P, STYLE_LABELS, STYLES, _deck_label, 
                     style_overrides, style_summary, type_stats)
 from .update import store_package
 
-SECTIONS = [("overview", "Overview"), ("meta", "Meta"), ("history", "Match history"), ("decks", "Decks"), ("rank", "Rank"),
-            ("luck", "Land luck"), ("lab", "Lab vs real"), ("guesser", "Deck guesser"), ("allstats", "All stats")]
+SECTIONS = [("overview", "Overview"), ("meta", "Meta"), ("history", "Match history"), ("highlights", "Highlights"), ("decks", "Decks"),
+            ("cards", "Card win rates"), ("rank", "Rank"),
+            ("luck", "Land luck"), ("lab", "Lab vs real"), ("guesser", "Deck guesser"), ("allstats", "All stats"),
+            ("statcard", "Stat card")]
 # Sections the game-type buttons change. Rank is one ladder for every ranked Constructed queue, and
 # Lab vs real and Deck guesser only cover Standard.
-TYPED = {"overview", "meta", "history", "decks", "luck", "allstats"}
+TYPED = {"overview", "meta", "history", "highlights", "decks", "cards", "luck", "allstats"}
 
 
 def lab_available() -> bool:
@@ -204,7 +206,7 @@ def _scope(conn: sqlite3.Connection, label: str, since: Optional[dt.date], ranke
 
 
 def _view(conn: sqlite3.Connection, label: str, game_type: Optional[str], acc: list, today: dt.date,
-          week: dt.date) -> dict:
+          week: dt.date, card_info) -> dict:
     """Everything the page shows that can be split by game type, for one type (None = all of them)."""
     gt = game_type
     data: dict = {"label": label, "scopes": {
@@ -221,6 +223,7 @@ def _view(conn: sqlite3.Connection, label: str, game_type: Optional[str], acc: l
                              "session_start": sess[0]["started_ms"] if sess else 0}
     data["decks"] = deck_stats(conn, game_type=gt)
     data["matchups"] = matchup_stats(conn, game_type=gt)
+    data["cards"] = cardstats.card_stats(_shuffle_recs(conn, {r["match_id"] for r in data["history"]}), card_info)
     data["all"] = _all_stats(conn, acc, today, None if gt is None else {r["match_id"] for r in data["history"]})
     # The meta list is Standard's, so other formats are left out of it.
     data["meta"] = meta_view(conn, game_type=gt or "standard")
@@ -228,18 +231,22 @@ def _view(conn: sqlite3.Connection, label: str, game_type: Optional[str], acc: l
     return data
 
 
-def build_data(conn: sqlite3.Connection, today: Optional[dt.date] = None) -> dict:
-    """The page's data: ``views["all"]`` (also at the top level) plus one view per game type played."""
+def build_data(conn: sqlite3.Connection, today: Optional[dt.date] = None, my_rank: Optional[dict] = None,
+               card_info=None) -> dict:
+    """The page's data (``my_rank``: forecast.read_rank()): ``views["all"]`` (also at the top level) plus one view per game type played."""
     today = today or dt.date.today()
     week = today - dt.timedelta(days=today.weekday())
     acc = _acc_games(conn)
-    every = _view(conn, "All game types", None, acc, today, week)
+    card_info = card_info or cardstats.card_info()
+    every = _view(conn, "All game types", None, acc, today, week, card_info)
     data = {**every, "built": dt.datetime.now(), "types": type_stats(every["history"])}
     data["views"] = {"all": every}
     if len(data["types"]) > 1:
         for t in data["types"]:
-            data["views"][t["key"]] = _view(conn, t["type"], t["type"], acc, today, week)
+            data["views"][t["key"]] = _view(conn, t["type"], t["type"], acc, today, week, card_info)
     data["rank"] = rank_history(conn)
+    data["forecast"] = forecast.forecast(conn, my_rank)
+    data["statcard"] = statcard.card_data(data["views"], _shuffle_recs(conn), today)
     standard = [a for a in acc if is_standard(a.event_id)]
     data["lab"] = _lab(standard, [d["deck"] for d in data["decks"][:6]])
     data["guesser"] = _guesser(standard, week, today)
@@ -376,6 +383,11 @@ tbody tr:last-child>*{border-bottom:none}
 .bar{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0}
 .bar i{display:block;width:100%;max-width:56px;background:#4c8dff;border-radius:6px 6px 0 0}
 .bar b{font-size:12px;color:#cfd7e3}.bar span{font-size:12px;color:#aab4c3}
+.hls{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px}
+.hl{gap:10px}.hl h2{font-size:19px}.hl .muted{overflow-wrap:anywhere}.hl ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px}
+.hl .go{margin-top:auto;padding-top:6px;display:flex;gap:10px}
+.btn{border:1px solid #2d3a50;border-radius:8px;padding:8px 14px;color:#e6ebf2;text-decoration:none;background:#1d2a3f}.btn:hover{color:#fff}
+.btn.main{background:#4c8dff;border-color:#4c8dff;color:#0d121b;font-weight:600}.btn:focus-visible{outline:2px solid #7fb0ff;outline-offset:2px}
 [hidden]{display:none!important}
 """
 
@@ -436,6 +448,25 @@ def _replay_cell(r: dict) -> str:
                     for n in games)
 
 
+def _highlight_card(r: dict, game: int, h: dict) -> str:
+    mid, opp = r["match_id"], r["opp_deck"]
+    where = f", game {game}" if (r["best_of"] or 1) > 1 else ""
+    tags = "".join(f'<li><span class="tag">{E(t["kind"])}</span> {E(t["text"])}</li>' for t in h["tags"])
+    return (f'<div class="card hl"><h2>{E(h["title"])}</h2>'
+            f'<div class="muted">{E(_when(r["started_ms"]))}{where}. {E(_deck_label(r))}{f" vs {E(opp)}" if opp else ""}</div>'
+            f'<ul>{tags}</ul><div class="go"><a class="btn main" href="{E(highlights.video_link(mid, game, h))}">Save video</a>'
+            f'<a class="btn" href="{E(highlights.link(mid, game, h))}">Watch</a></div></div>')
+
+
+def _highlights(rows: list[dict], limit: int = 30) -> str:
+    """The best games first, each with links to watch it and to save its best turns as a video."""
+    found = sorted(((h["score"], r["started_ms"] or 0, r, n, h) for r in rows
+                    for n, h in (r.get("highlights") or {}).items()), key=lambda x: (-x[0], -x[1]))
+    if not found:
+        return ""
+    return '<div class="hls">' + "".join(_highlight_card(r, n, h) for _, _, r, n, h in found[:limit]) + "</div>"
+
+
 def _opp_cell(r: dict) -> str:
     n = r.get("opp_in_a_row") or 0
     if not r["opp_deck"] and r.get("format", "Standard") != "Standard":
@@ -475,6 +506,24 @@ def _rank_bars(days: list[dict]) -> str:
     return f'<div class="bars">{bars}</div>'
 
 
+def _forecast_card(f: dict) -> str:
+    """How many more matches to Mythic: at your win rate, and at a few others."""
+    first, *rest = forecast.lines(f)
+    body = f"<div><b>{E(first)}</b></div>" + "".join(f"<div>{E(x)}</div>" for x in rest)
+    if f.get("table"):
+        ends = f["matches_left"] is not None
+        rows = [("Yours: ", f["mine"])] if f.get("mine") else []
+        rows += [("", r) for r in f["table"]]
+        body += _table(["Win rate", "Matches to Mythic", "Lucky", "Unlucky"] + (["Chance this season"] if ends else []),
+                       [[f"{who}{100 * r['winrate']:.0f}%", f"<b>{forecast.about(r['median'])}</b>",
+                         forecast.about(r["low"]), forecast.about(r["high"])]
+                        + ([forecast.chance(r["by_end"])] if ends else []) for who, r in rows])
+        body += ('<div class="muted">Half of all climbs take fewer matches than the bold number and half take more. '
+                 'Lucky and unlucky are the fastest and slowest 1 in 10. It assumes your win rate stays the same, but '
+                 'opponents usually get tougher as you climb. A best-of-three counts as one match.</div>')
+    return f'<div class="card"><h2>Forecast to Mythic</h2>{body}</div>'
+
+
 def _types_card(types: list[dict]) -> str:
     """Your record per game type, side by side."""
     return ('<div class="card"><h2>By game type</h2>' + _table(
@@ -495,9 +544,11 @@ def _damage_kpis(d: dict) -> str:
                    for k in ("done", "taken"))
 
 
-def _overview(s: dict, rank: dict, types: str = "") -> str:
+def _overview(s: dict, rank: dict, types: str = "", new: str = "", climb: str = "") -> str:
     rec = s["record"]
     rank_sub = (f"Peak {E(s['peak'])}. Started at {E(s['first_rank'])}" if s["rank"] else "No ranked matches")
+    if s["rank"] and climb:
+        rank_sub += f". {E(climb)}"
     k = (_kpi("Record", _rec(rec), f"{_pct(rec['winrate'])} over {rec['matches']} matches")
          + _kpi("Rank", E(s["rank"] or "-"), rank_sub, "blue")
          + _kpi("Play vs draw", f"{_pct(s['play']['winrate'])} / {_pct(s['draw']['winrate'])}",
@@ -519,7 +570,7 @@ def _overview(s: dict, rank: dict, types: str = "") -> str:
     recent = _match_table(s["recent"])
     mu = _table(["Opponent deck", "Matches", "W-L", "Win%"],
                 [[E(m["opp"]), str(m["matches"]), _rec(m), f"<b>{_pct(m['winrate'])}</b>"] for m in s["matchups"][:6]])
-    return (f'<div class="kpis">{k}</div>{odd_card}{types}<div class="row"><div class="card big"><h2>Your decks</h2>{decks}</div>'
+    return (f'<div class="kpis">{k}</div>{new}{odd_card}{types}<div class="row"><div class="card big"><h2>Your decks</h2>{decks}</div>'
             f'<div class="card small"><h2>Rank by day</h2>{_rank_bars(rank["days"])}'
             f'<div class="muted">Rank at the end of each day, every ranked queue.</div></div></div>'
             f'<div class="row"><div class="card big"><h2>Recent matches</h2>{recent}</div>'
@@ -617,9 +668,14 @@ def render_html(data: dict) -> str:
         return "".join(f'<div class="gt" data-gt="{E(k)}"{"" if k == "all" else " hidden"}>{body(v)}</div>'
                        for k, v in views.items())
 
+    climb = forecast.short_line(data["forecast"])
+
     def overview_body(v: dict) -> str:
         types = _types_card(data["types"]) if v is views["all"] and len(data["types"]) > 1 else ""
-        return "".join(f'<div class="scope" data-scope="{k}">{_overview(s, data["rank"], types if k == "all" else "")}</div>'
+        since = v["history_stats"]["session_start"]
+        cards = _highlights([r for r in v["history"] if (r["started_ms"] or 0) >= since], 3) if since else ""
+        new = f"<h2>Highlights from this session</h2>{cards}" if cards else ""
+        return "".join(f'<div class="scope" data-scope="{k}">{_overview(s, data["rank"], types if k == "all" else "", new if k == "all" else "", climb)}</div>'
                        for k, s in v["scopes"].items())
     bar = ('<div class="pills" id="types" role="group" aria-label="Game type">'
            + "".join(f'<button class="gtb" data-gt="{E(k)}" aria-pressed="false">{E(v["label"])}</button>'
@@ -658,6 +714,10 @@ def render_html(data: dict) -> str:
                 + f'<div class="card"><h2>{len(v["history"])} matches</h2>{_match_table(v["history"])}</div>')
     hist = section("history", "Match history", "Newest first.", by_type(history_body))
 
+    best = section("highlights", "Highlights", "Your wildest games, best first: comebacks, wins on your last few life points, huge turns "
+                   "and near misses. Found by itself after each game.", by_type(lambda v: _highlights(v["history"]) or
+                   '<div class="card muted">Nothing here yet. Highlights come from games with a replay.</div>'))
+
     def decks_body(v: dict) -> str:
         deck_cards = [f'<div class="card">{_table(["Deck", "Matches", "W-L", "Win%", "On play", "On draw", "Versions", "Last played"], [[E(d["deck"]), str(d["matches"]), _rec(d), f"<b>{_pct(d['winrate'])}</b>{_luck_tag(d)}", _rec_pct(d["on_play"]), _rec_pct(d["on_draw"]), str(len(d["versions"])), _day(d["last"])] for d in v["decks"]])}<div class="muted">{_RATE} {_MANY}</div></div>']
         for d in v["decks"]:
@@ -674,12 +734,16 @@ def render_html(data: dict) -> str:
 
     decks = section("decks", "Decks", "Arena copies like \u201cName (3)\u201d count with the original. "
                     "A changed list is a new version.", by_type(decks_body))
+    cards = section("cards", "Card win rates", "How often you win when you draw each card, from your own games. "
+                    "Lands are left out: you draw some in nearly every game.",
+                    by_type(lambda v: cardstats.cards_html(v["cards"], _table)))
     rk = data["rank"]
     rank_tbl = _table(["Day", "Started", "Ended", "W-L", "Win%"],
                       [[_day(d["day"]), E(d["start"]), E(d["end"]) + ("" if d["end_known"] else " *"), _rec(d),
                         _pct(d["winrate"])] for d in reversed(rk["days"])])
     rank = section("rank", "Rank", f"Peak {E(rk['peak'] or '-')} ({_day(rk['peak_day'])})." if rk["peak"] else "No ranked matches yet.",
-                   f'<div class="card">{_rank_bars(rk["days"])}</div><div class="card">{rank_tbl}'
+                   _forecast_card(data["forecast"])
+                   + f'<div class="card">{_rank_bars(rk["days"])}</div><div class="card">{rank_tbl}'
                    f'<div class="muted">* rank going into that day\'s last match. Ranks reset each month.</div></div>')
 
     def luck_body(v: dict) -> str:
@@ -746,23 +810,26 @@ def render_html(data: dict) -> str:
     allstats = section("allstats", "All stats", "Every number the tracker collects, all time. Fair-shuffle "
                        "checks compare your games with what a fair shuffle gives the same decks.",
                        by_type(lambda v: _all_html(v["all"])))
+    share = section("statcard", "Stat card", "A picture of your week, season or year to post.", statcard.body(data["statcard"]))
     built = data["built"].strftime("%b %d, %I:%M %p").replace(" 0", " ")
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="refresh" content="60"><title>Arena Stat Tracker</title><style>{CSS}</style></head>
+<meta http-equiv="refresh" content="60"><title>Arena Stat Tracker</title><style>{CSS}{cardstats.CSS}{statcard.CSS}</style></head>
 <body><div class="wrap"><nav aria-label="Dashboard sections"><div class="brand">Arena Stat Tracker</div>{nav}
 <div class="foot">Private and free. Everything stays on this PC.<br>Updated {E(built)}.<br><br>{E(FAN_NOTICE)}</div></nav>
-<main>{bar}{overview}{meta_sec}{hist}{decks}{rank}{luck}{lab}{guess}{allstats}</main></div><script>{JS}</script></body></html>
+<main>{bar}{overview}{meta_sec}{hist}{best}{decks}{cards}{rank}{luck}{lab}{guess}{allstats}{share}</main></div><script>{JS}{cardstats.JS}</script></body></html>
 """
 
 
 def write_dashboard(conn: sqlite3.Connection, path: Optional[str] = None) -> str:
     path = path or dashboard_path()
-    data = build_data(conn)
+    data = build_data(conn, my_rank=forecast.read_rank())
     saved = replays.saved_games()
+    found = highlights.find_all()
     for v in data["views"].values():
         for r in v["history"] + [r for s in v["scopes"].values() for r in s["recent"]]:
             r["replays"] = saved.get(replays.safe_id(r["match_id"]), [])
+            r["highlights"] = found.get(replays.safe_id(r["match_id"]), {})
     if saved:
         replays.write_page()
     text = render_html(data)
