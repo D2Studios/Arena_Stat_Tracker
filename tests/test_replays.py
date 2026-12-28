@@ -77,6 +77,37 @@ def test_unfinished_game_is_not_saved(tmp_path):
     assert replays.update([_log(tmp_path, lines=lines[:end - 1])], Cards(), str(tmp_path / "r")) == 0
 
 
+def test_life_of_zero_is_left_out_by_arena(tmp_path):
+    lines = [l.replace('"lifeTotal": 0', '"startingLifeTotal": 20') for l in build()]
+    replays.update([_log(tmp_path, lines=lines)], Cards(), str(tmp_path / "r"))
+    assert _board(replays.load(str(tmp_path / "r" / "match-0001-1.js")))["l"] == [18, 0]
+
+
+def test_attachments_and_counters(tmp_path):
+    keep = [{"id": 90, "affectorId": 111, "affectedIds": [112], "type": ["AnnotationType_Attachment"]},
+            {"id": 91, "affectorId": 4002, "affectedIds": [112], "type": ["AnnotationType_Counter"],
+             "details": [{"key": "count", "valueInt32": [2]}, {"key": "counter_type", "valueInt32": [1]}]}]
+    lines = build()
+    at = next(i for i, l in enumerate(lines) if '"gameStateId": 3' in l)
+    for i, extra in ((at, {"persistentAnnotations": keep}), (at + 2, {"diffDeletedPersistentAnnotationIds": [90]})):
+        msg = json.loads(lines[i])
+        msg["greToClientEvent"]["greToClientMessages"][0]["gameStateMessage"].update(extra)
+        lines[i] = json.dumps(msg) + "\n"
+    replays.update([_log(tmp_path, lines=lines)], Cards(), str(tmp_path / "r"))
+    r = replays.load(str(tmp_path / "r" / "match-0001-1.js"))
+    steps = [_board(r, n + 1)["mb"] for n in range(len(r["frames"]))]
+    on = next(b for b in steps if b)
+    assert [c[5] for c in on if len(c) > 5 and c[0] == 111] == [112]
+    assert next(c for c in on if c[0] == 112)[6] == {"+1/+1": 2}
+    assert all(len(c) < 6 for c in steps[-1] if c[0] == 111)    # no longer attached
+
+
+def test_face_down_and_surveil_lines():
+    from arena_stat_tracker.logreader.state import GameEvent
+    assert replays.describe(GameEvent(3, "", 2, "cast", 5, "#5"), 1) == "Opponent casts a face-down card"
+    assert replays.describe(GameEvent(3, "", 1, "surveil", 9, "Bear"), 1) == "Bear is put into the graveyard (surveil)"
+
+
 def test_damage_explains_life_loss():
     from arena_stat_tracker.logreader.state import GameEvent
     evs = [GameEvent(3, "", 1, "damage", 5, "Bear", 2, "P2"), GameEvent(3, "", 2, "life", amount=-2),

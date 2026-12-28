@@ -31,7 +31,7 @@ header h1{font-size:16px;margin:0;color:#fff;font-weight:600}header .res{color:#
 .slot.tapped{width:calc(var(--h) + 6px)}.slot.tapped>.card{transform:rotate(90deg)}
 .slot.new>.card{box-shadow:0 0 0 3px #ffd479}
 .slot.att>.card{box-shadow:0 0 0 3px #ff8a7a}.slot.blk>.card{box-shadow:0 0 0 3px #7fb0ff}
-.slot .under{position:absolute;top:-16px;left:14px;z-index:-1;opacity:.95}.slot{z-index:0}
+.slot .under{position:absolute;top:0;z-index:-1}.slot{z-index:0}
 .card{width:var(--w);height:var(--h);border-radius:5%/3.6%;background:#26324a;position:relative;overflow:hidden;flex:none;
 display:flex;flex-direction:column;justify-content:space-between;padding:6px;font-size:11px;line-height:1.2;color:#e6ebf2;border:1px solid #3a4a66}
 .card img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -103,9 +103,11 @@ function buildLog(){
 
 // ---- card pictures ----
 const key=grp=>{const c=R.cards[grp];return c?c[0]+'|'+(c[2]?'t':'')+c[1]:''};
+// Arena and Scryfall can differ in accents and apostrophes (Arana / Ara\u00f1a).
+const plain=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\u2019/g,"'").toLowerCase();
 function faceUrl(card,name){
   if(card.image_uris)return card.image_uris.normal;
-  const fs=card.card_faces||[],f=fs.find(x=>x.name===name)||fs[0];
+  const fs=card.card_faces||[],f=fs.find(x=>plain(x.name)===plain(name))||fs[0];
   return f&&f.image_uris?f.image_uris.normal:'';
 }
 async function ask(list){
@@ -117,7 +119,7 @@ async function ask(list){
     if(!res.ok)throw new Error(res.status);
     const cards=(await res.json()).data;
     for(const x of list.slice(i,i+75)){
-      const c=cards.find(c=>(!x.id.set||c.set===x.id.set)&&(c.name===x.name||c.name.split(' // ').includes(x.name)));
+      const c=cards.find(c=>(!x.id.set||c.set===x.id.set)&&plain(c.name).split(' // ').concat(plain(c.name)).includes(plain(x.name)));
       if(c&&faceUrl(c,x.name))found[x.key]=faceUrl(c,x.name);
     }
   }
@@ -146,7 +148,7 @@ async function pictures(){
 function card(grp){
   const c=grp&&R.cards[grp],d=el('div','card'+(grp?'':' hid'));
   if(grp){
-    d.append(el('b','',c?c[0]:'Card #'+grp),el('span','',c?c[3].replace(/[{}]/g,''):''));
+    d.append(el('b','',c?c[0]:grp===3||grp===5?'Face-down card':'Card #'+grp),el('span','',c?c[3].replace(/[{}]/g,''):''));
     const url=pics[key(grp)];
     if(url){const im=el('img');im.src=url;im.alt=c[0];im.onerror=()=>im.remove();d.append(im);
       d.onmouseenter=e=>zoom(url,e);d.onmouseleave=()=>$('zoom').hidden=true}
@@ -160,14 +162,15 @@ function zoom(url,e){const z=$('zoom');z.src=url;z.hidden=false;
 function slot(o,before,kids){
   const [id,grp,pw,tg,fl=0,,cn]=o,ex=[];
   if((fl&T.cre)&&pw!=null)ex.push(el('span','tagline',pw+'/'+(tg??0)));
-  if(cn)ex.push(el('span','cnt',Object.entries(cn).map(([k,n])=>n+' '+(k==='P1P1'?'+1/+1':k)).join(', ')));
+  if(cn)ex.push(el('span','cnt',Object.entries(cn).map(([k,n])=>k==='Loyalty'?'Loyalty '+n:n+'× '+k).join(', ')));
   const s=el('div','slot'+(fl&T.tap?' tapped':'')+(fl&T.att?' att':fl&T.blk?' blk':'')+(before&&!before.has(id)?' new':''));
-  (kids||[]).forEach((k,i)=>{const u=el('div','under');u.style.top=-16*(i+1)+'px';u.append(card(k[1]));s.append(u)});
+  (kids||[]).forEach((k,i)=>{const u=el('div','under');u.style.right=3-18*(i+1)+'px';u.append(card(k[1]));s.append(u)});
+  if(kids)s.style.marginRight=18*kids.length+'px';
   s.append(card(grp),...ex);return s;
 }
 function fit(row){
   const n=row.children.length;if(n<2)return;
-  const need=[...row.children].reduce((a,c)=>a+c.offsetWidth,0),over=need-row.clientWidth;
+  const need=[...row.children].reduce((a,c)=>a+c.offsetWidth+(parseFloat(c.style.marginRight)||0),0),over=need-row.clientWidth;
   if(over>0)[...row.children].slice(1).forEach(c=>c.style.marginLeft=-over/(n-1)+'px');
 }
 function fill(id,nodes){const r=$(id);r.replaceChildren(...nodes);fit(r)}

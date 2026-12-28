@@ -31,9 +31,10 @@ from ..logreader.archive import session_stamp
 from ..logreader.parser import iter_log_events
 from ..logreader.state import Game, GameEvent, GameObject, Match, Tracker
 
-VERSION = 1            # raise when the saved format changes, so logs are read again
+VERSION = 2            # raise when the saved format changes, so logs are read again
 FILE_RE = re.compile(r"^(?P<match>[\w-]+)-(?P<game>\d+)\.js$")
 TAPPED, SICK, ATTACKING, BLOCKING, TOKEN, CREATURE, LAND = 1, 2, 4, 8, 16, 32, 64
+FACE_DOWN = {3, 5}     # Arena's stand-ins for a face-down permanent and a face-down spell
 IN_ZONE = {"GameObjectType_Card", "GameObjectType_Token"}   # other types are halves or helpers
 
 
@@ -106,7 +107,7 @@ def _who(seat: int, me: int) -> str:
 def describe(ev: GameEvent, me: int) -> str:
     """One line for the play-by-play; "" for events the board already makes obvious."""
     who, mine = _who(ev.seat, me), ev.seat == me
-    name = ev.name or "a card"
+    name = "a face-down card" if ev.grp_id in FACE_DOWN else ev.name or "a card"
     if ev.kind in _VERBS:
         return f"{who} {_VERBS[ev.kind]}{'' if mine else 's'} {name}"
     if ev.kind == "draw":
@@ -124,6 +125,8 @@ def describe(ev: GameEvent, me: int) -> str:
         return ""
     if ev.kind == "dies":
         return f"{name} goes to the graveyard" if ev.detail else f"{name} is destroyed"
+    if ev.kind == "surveil":
+        return f"{name} is put into the graveyard (surveil)"
     if ev.kind == "countered":
         return f"{name} is countered"
     if ev.kind == "exile":
