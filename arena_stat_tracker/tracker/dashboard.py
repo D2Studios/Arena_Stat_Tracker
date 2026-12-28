@@ -15,10 +15,10 @@ import os
 import sqlite3
 from typing import Optional
 
-from . import FAN_NOTICE, db
+from . import FAN_NOTICE, db, replays
 from ..gametypes import is_standard
 from .history import match_rows
-from .stats import (MIN_LUCK_MATCHES, OFF_P, STYLE_LABELS, STYLES, _deck_label, _wl, current_session, deck_stats,
+from .stats import (MIN_LUCK_MATCHES, OFF_P, STYLE_LABELS, STYLES, _deck_label, _wl, current_session, damage_totals, deck_stats,
                     even_odds_p, luck_pct, matchup_stats, opponent_repeats, rank_history, rank_value, repeats_line,
                     style_overrides, style_summary, type_stats)
 from .update import store_package
@@ -190,7 +190,7 @@ def _scope(conn: sqlite3.Connection, label: str, since: Optional[dt.date], ranke
             mu.setdefault(r["opp_deck"] or "", []).append(r)
     unclear = sum(r["format"] == "Standard" for r in mu.pop("", []))
     mu_rows = sorted(({"opp": k, **_wl(v)} for k, v in mu.items()), key=lambda d: (-d["matches"], d["opp"]))
-    return {"label": label, "record": life, "play": play, "draw": draw,
+    return {"label": label, "damage": damage_totals(rows), "record": life, "play": play, "draw": draw,
             "rank": ranked_rows[-1]["rank"] if ranked_rows else "", "first_rank": first,
             "peak": peak["rank"] if peak else "", "luck": luck, "decks": deck_rows, "top_deck": top,
             "session": _wl(sess), "session_start": sess[0]["started_ms"] if sess else 0,
@@ -415,14 +415,23 @@ def _kpi(label: str, big: str, sub: str, cls: str = "") -> str:
     return f'<div class="kpi"><div class="kl">{label}</div><div class="kb {cls}">{big}</div><div class="sub">{sub}</div></div>'
 
 
-MATCH_COLS = ["When", "Queue", "My deck", "Opponent deck", "Game 1", "Games", "Result", "Rank"]
+MATCH_COLS = ["When", "Queue", "My deck", "Opponent deck", "Game 1", "Games", "Result", "Rank", "Replay"]
 
 
 def _match_table(rows: list[dict]) -> str:
-    """Matches, newest first. The Games column (2-1...) only shows when there's a best-of-three."""
-    keep = [i for i, c in enumerate(MATCH_COLS) if c != "Games" or any((r["best_of"] or 1) > 1 for r in rows)]
+    """Matches, newest first. The Games column (2-1...) only shows when there's a best-of-three,
+    and the Replay column once a match in the table has one."""
+    show = {"Games": any((r["best_of"] or 1) > 1 for r in rows), "Replay": any(r.get("replays") for r in rows)}
+    keep = [i for i, c in enumerate(MATCH_COLS) if show.get(c, True)]
     return '<div class="matches">' + _table([MATCH_COLS[i] for i in keep],
                                             [[r[i] for i in keep] for r in _match_rows(rows)], row_header=False) + "</div>"
+
+
+def _replay_cell(r: dict) -> str:
+    games = r.get("replays") or []
+    one = len(games) == 1
+    return " ".join(f'<a href="{E(replays.link(r["match_id"], n))}">{"Watch" if one else f"Game {n}"}</a>'
+                    for n in games)
 
 
 def _opp_cell(r: dict) -> str:
@@ -450,7 +459,7 @@ def _match_rows(rows: list[dict]) -> list[list[str]]:
     return [[E(_when(r["started_ms"])), E(r["queue"]), E(_deck_label(r)), _opp_cell(r),
              {1: "Play", 0: "Draw"}.get(r["on_play_g1"], "?"),
              f"{r['game_wins']}-{r['game_losses']}" if (r["best_of"] or 1) > 1 else "",
-             _result(r["result"]), E(_short_rank(r["rank"]))] for r in rows]
+             _result(r["result"]), E(_short_rank(r["rank"])), _replay_cell(r)] for r in rows]
 
 
 def _rank_bars(days: list[dict]) -> str:
@@ -474,6 +483,16 @@ def _types_card(types: list[dict]) -> str:
           'to see only its stats.</div></div>')
 
 
+def _damage_kpis(d: dict) -> str:
+    """Total damage done and taken, with the average per game and how many games it covers."""
+    if not d["games"]:
+        return (_kpi("Total damage done", "-", "No games with damage recorded yet")
+                + _kpi("Total damage taken", "-", "No games with damage recorded yet"))
+    cover = f"{d['games']} games" if d["games"] == d["of"] else f"{d['games']} of {d['of']} games"
+    return "".join(_kpi(f"Total damage {k}", f"{d[k]:,}", f"{d[k] / d['games']:.1f} a game over {cover}")
+                   for k in ("done", "taken"))
+
+
 def _overview(s: dict, rank: dict, types: str = "") -> str:
     rec = s["record"]
     rank_sub = (f"Peak {E(s['peak'])}. Started at {E(s['first_rank'])}" if s["rank"] else "No ranked matches")
@@ -483,7 +502,8 @@ def _overview(s: dict, rank: dict, types: str = "") -> str:
                 f"{_rec(s['play'])} on the play, {_rec(s['draw'])} on the draw")
          + _kpi("This session", _rec(s["session"]),
                 f"{_pct(s['session']['winrate'])} since {E(_when(s['session_start']))}" if s["session_start"]
-                else "No games yet"))
+                else "No games yet")
+         + _damage_kpis(s["damage"]))
     odd = [("", x) for x in s["odd"]] + [("This session: ", x) for x in s["session_odd"] if x not in s["odd"]]
     odd_card = ('<div class="card odd"><h2>Odd results</h2><ul>'
                 + "".join(f"<li>{E(a + b)}</li>" for a, b in odd)
@@ -734,7 +754,14 @@ def render_html(data: dict) -> str:
 
 def write_dashboard(conn: sqlite3.Connection, path: Optional[str] = None) -> str:
     path = path or dashboard_path()
-    text = render_html(build_data(conn))
+    data = build_data(conn)
+    saved = replays.saved_games()
+    for v in data["views"].values():
+        for r in v["history"] + [r for s in v["scopes"].values() for r in s["recent"]]:
+            r["replays"] = saved.get(replays.safe_id(r["match_id"]), [])
+    if saved:
+        replays.write_page()
+    text = render_html(data)
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as fh:

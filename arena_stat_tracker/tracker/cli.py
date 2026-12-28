@@ -95,6 +95,10 @@ def main(argv: Optional[list[str]] = None) -> int:
     print(render_table(rows))
     print()
     print(summary(rows))
+    from .stats import damage_line, damage_totals
+    dmg = damage_line(damage_totals(rows))
+    if dmg:
+        print(dmg)
     return 0
 
 

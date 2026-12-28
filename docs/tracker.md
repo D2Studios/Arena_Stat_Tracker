@@ -46,6 +46,22 @@ Opponent decks are the deck guesser's settled call; others show as "Unclear".
 Arena copies ("Jeskai Artifacts (3)") count with the original deck, each list as a version;
 Arena's default names ("Imported Deck (13)") stay separate.
 
+## Replays
+
+Match history on the dashboard has a **Watch** link for each game that has a replay. It opens a page
+(`tracker\replay.html`) that steps through the game: both battlefields, your hand, life, graveyards,
+exile and the stack, with a play-by-play. Back/Next (or the arrow keys), Play (or space), a slider and
+a turn picker move through it.
+
+- Made from Arena's log after each match, and by `arena-history --update` for every log still
+  around: Arena's two and the copies in `<data dir>\logs`. A game whose log is gone can't be replayed.
+- One small compressed file per game in `tracker\replays`. Delete a file to drop that replay; delete
+  `replays\index.json` as well to have the logs read again.
+- The opponent's hand shows as card backs, except cards Arena revealed. Spell targets aren't shown yet.
+- Card pictures load from Scryfall when you open a replay (only card names and sets are sent). Offline,
+  cards are plain tiles with their names.
+- Code: `arena_stat_tracker/tracker/replays.py` (recording), `arena_stat_tracker/tracker/replay_page.py` (the page).
+
 ## Game types
 
 Every match counts under one game type: its format plus best of 1 or 3 (`arena_stat_tracker/gametypes.py`). The
@@ -56,11 +72,20 @@ tracker doesn't know keeps its own name. Once you have played more than one type
 a button per type; Rank stays one ladder. Opponent decks are only named in Standard, because the deck
 lists are Standard's; in other formats a deck you label yourself (`arena-accuracy --label`) still shows.
 
+## Total damage
+
+The Overview (and the end of `arena-history`) shows total damage done and taken, for the picked
+filter and game type. Done = damage your cards dealt to the opponent; taken = damage dealt to you from
+any source, your own cards included. Damage to creatures and planeswalkers, paying life and "loses
+life" effects aren't damage, so they don't count. Games saved before this was added are filled in from
+their logs by `arena-history --update`; a game whose log is gone has no damage, and the tile
+says how many games the total covers. Damage is never part of the shared games.
+
 ## Tables
 
 - `games`: one row per game (match id + game number): date, queue, best of, opponent name,
   result, match result, play/draw, mulligans, lands in the opening 7 and in the kept hand,
-  turns, rank going in, deck hash and name, closest meta deck, opponent deck (guesser), raw JSON.
+  turns, damage done and taken, rank going in, deck hash and name, closest meta deck, opponent deck (guesser), raw JSON.
 - `decks`: one row per exact main deck (`deck_hash` = sorted card ids), so a changed list is a
   new deck version under the same name; first and last time played.
 - `matches` (view): games grouped by match, with game wins/losses and game 1 play/draw.

@@ -5,10 +5,11 @@ database are already updated by then). In a background thread it:
 
 1. grades the new games' deck guesses into the accuracy history (``arena-accuracy`` on the
    current log only, so it takes seconds, not minutes);
-2. syncs both histories into the game database;
-3. rewrites today's and this week's recaps (``<data dir>\\recap``);
-4. rebuilds the stats dashboard, which open tabs and the tracker app pick up by themselves;
-5. writes ``<data dir>\\tracker\\last_refresh.json`` (time and game count) for anything that
+2. saves a replay of each new game (``arena_stat_tracker.tracker.replays``);
+3. syncs both histories into the game database;
+4. rewrites today's and this week's recaps (``<data dir>\\recap``);
+5. rebuilds the stats dashboard, which open tabs and the tracker app pick up by themselves;
+6. writes ``<data dir>\\tracker\\last_refresh.json`` (time and game count) for anything that
    wants to know the stats changed.
 
 Free and local: no Claude, no web. A failure in one step never stops the others or the
@@ -72,7 +73,12 @@ def refresh(log_path: Optional[str] = None, note: Callable[[str], None] = lambda
         _quiet(recap_main, ["today"])
         _quiet(recap_main, ["week"])
 
+    def replays():
+        from . import replays as rp
+        rp.update([log_path] if log_path else None)
+
     step("accuracy", accuracy)
+    step("replays", replays)
     step("recap", recaps)
     step("database", database)      # last, so the dashboard has the graded games
     try:

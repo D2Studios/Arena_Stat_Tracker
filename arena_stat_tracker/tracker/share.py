@@ -45,7 +45,7 @@ INBOX: dict = {
 }
 
 MAX_CHARS = 30_000          # per submission (a Google Sheets cell holds 50,000)
-DROP = ("opponent", "deck_name", "deck_id", "source_log", "notes",
+DROP = ("opponent", "deck_name", "deck_id", "source_log", "notes", "damage_done", "damage_taken",
         "match_index", "win_streak_in", "loss_streak_in", "game_win_streak_in")
 
 CONSENT_TEXT = (

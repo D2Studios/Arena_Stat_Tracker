@@ -6,7 +6,7 @@ Arena Stat Tracker is free and runs on your own PC. It has no account, no ads an
 
 Everything the tracker reads and works out stays in its data folder on your PC (the
 **Data folder** button opens it): your Arena log, your games, decks, ranks, opponents' names
-and decks, and your stats dashboard. Nothing in that folder is uploaded unless you turn on
+and decks, replays of your games, and your stats dashboard. Nothing in that folder is uploaded unless you turn on
 sharing (below).
 
 ## What the app connects to
@@ -15,9 +15,10 @@ sharing (below).
 |---|---|---|
 | Once a day, to check for updates (not in the Microsoft Store version, which the Store updates) | GitHub (`api.github.com`, `github.com`) | A normal web request for the latest release. No data about you or your games. |
 | When you press **Update meta**, or (not in the Microsoft Store version) when the deck guess is on and its saved meta is over 3 days old | MTGGoldfish (`www.mtggoldfish.com`) | A normal request for the public Standard metagame page. No data about you or your games. |
+| When you watch a replay | Scryfall (`api.scryfall.com`, `cards.scryfall.io`) | The names and sets of the cards in that game, to get their pictures. Nothing about you, your opponent or the result. Your browser keeps the pictures for next time. |
 | Only if you turn on sharing | The shuffle study's Google Form (`docs.google.com`) | Your shared games, as described below. |
 
-Like any website, GitHub, MTGGoldfish and Google can see your IP address when the app
+Like any website, GitHub, MTGGoldfish, Scryfall and Google can see your IP address when the app
 contacts them.
 
 ## Sharing for the shuffle study (off unless you turn it on)
