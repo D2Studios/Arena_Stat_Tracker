@@ -154,6 +154,30 @@ def test_guess_grading():
     assert odd.guess["answer"] == OTHER
 
 
+def test_off_meta_jace_decks_get_their_own_name(tmp_path):
+    from arena_stat_tracker.accuracy.collect import load_games, save_games
+    from arena_stat_tracker.accuracy.decks import opponent_deck
+    from arena_stat_tracker.guesser.guess import OFF_META, OFF_META_JACE, off_meta_name
+    for jace in ("Jace, Reality Sculptor", "Jace Reawakened", "The Theorist, Jace Beleren"):
+        assert off_meta_name(["Island", jace]) == OFF_META_JACE == "Off meta - Jace"
+    assert off_meta_name(["Jace's Machinations", "Jace\u2019s Ruse", "Oath of Jace", "Island"]) == OFF_META
+    pile = {"Weird Card": 1, "Odd Thing": 1, "Strange Elf": 1, "Rare Bird": 1}
+    g1, g2 = _game("m1", 1, {"2": pile}), _game("m1", 2, {"3": {"Jace Reawakened": 1}})
+    plain = _game("m2", 1, {"2": {**pile, "Jace's Machinations": 1}})
+    known = _game("m3", 1, {"1": {"Mountain": 1, "Shock": 1, "Hired Claw": 2, "Burst Lightning": 1,
+                                  "Jace Reawakened": 1}})
+    games = [g1, g2, plain, known]
+    grade_guesses(games, Guesser(META), labels={"m3": "Mono-Red Aggro"})
+    want = [OFF_META_JACE, OFF_META_JACE, OFF_META, "Mono-Red Aggro"]
+    assert [opponent_deck(r) for r in games] == want
+    # A history saved before this name existed gets it on load.
+    for r in games:
+        r.guess.pop("off_meta_name", None)
+    path = str(tmp_path / "games.json")
+    save_games(games, path)
+    assert [opponent_deck(r) for r in load_games(path)] == want
+
+
 def test_history_round_trip(tmp_path):
     t = _tracked()
     games = games_from_tracker(t)

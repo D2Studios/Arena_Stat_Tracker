@@ -129,3 +129,10 @@ def test_page_has_no_private_name():
     page = render()
     assert page.startswith("<!doctype html>") and "%s" not in page and "arena_stat_tracker" not in page
     json.dumps(page)
+
+
+def test_video_hides_the_opponent_unless_asked():
+    from arena_stat_tracker.tracker.replay_page import render
+    page = render()
+    assert '<input type="checkbox" id="vopp">' in page      # off to start with
+    assert "$('vopp').checked&&R.opp?" in page and ":'Opponent'" in page

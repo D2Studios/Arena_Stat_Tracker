@@ -57,6 +57,12 @@ footer button:focus-visible,footer select:focus-visible,#seek:focus-visible{outl
 #zoom{position:fixed;z-index:20;width:300px;border-radius:14px;pointer-events:none;box-shadow:0 12px 40px #000c}
 #pile{position:fixed;inset:0;background:#0d121bdd;z-index:10;display:flex;flex-direction:column;align-items:center;padding:40px;gap:16px;overflow:auto}
 #pile .in{--h:210px;--w:150px;display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+#vid{position:fixed;inset:0;background:#0d121bcc;z-index:15;display:flex;align-items:center;justify-content:center}
+#vid .panel{background:#151c28;border:1px solid #2d3a50;border-radius:12px;padding:22px 24px;width:440px;display:flex;flex-direction:column;gap:12px}
+#vid h1{font-size:18px;margin:0;color:#fff}#vid p{margin:0;color:#aab4c3}#vid label{display:flex;justify-content:space-between;align-items:center;gap:12px}
+#vid select,#vid input:not([type=checkbox]),#vid button{background:#1d2a3f;color:#e6ebf2;border:1px solid #2d3a50;border-radius:8px;padding:7px 10px;font:inherit;width:230px}
+#vid .chk{justify-content:flex-start}#vid .btns{display:flex;gap:10px}#vid .btns button{width:auto;cursor:pointer;padding:8px 16px}
+#vid #vmake{background:#4c8dff;color:#0d121b;font-weight:600}#vid #vmake:disabled{opacity:.5}#vlen,#vstatus{color:#aab4c3;font-size:13px}
 #msg{grid-column:1/3;padding:60px;text-align:center;color:#aab4c3}
 .fan{color:#8d98aa;font-size:11px;padding:6px 14px;border-top:1px solid #1e2736}
 [hidden]{display:none!important}
@@ -150,7 +156,7 @@ function card(grp){
   if(grp){
     d.append(el('b','',c?c[0]:grp===3||grp===5?'Face-down card':'Card #'+grp),el('span','',c?c[3].replace(/[{}]/g,''):''));
     const url=pics[key(grp)];
-    if(url){const im=el('img');im.src=url;im.alt=c[0];im.onerror=()=>im.remove();d.append(im);
+    if(url){const im=el('img');im.crossOrigin='anonymous';im.src=url;im.alt=c[0];im.onerror=()=>im.remove();d.append(im);
       d.onmouseenter=e=>zoom(url,e);d.onmouseleave=()=>$('zoom').hidden=true}
     d.title=url?'':(c?c[0]:'');
   }
@@ -174,12 +180,15 @@ function fit(row){
   if(over>0)[...row.children].slice(1).forEach(c=>c.style.marginLeft=-over/(n-1)+'px');
 }
 function fill(id,nodes){const r=$(id);r.replaceChildren(...nodes);fit(r)}
-function side(cards,prev,lands,others){
-  const on=new Set(cards.map(c=>c[0])),before=prev&&new Set(prev.map(c=>c[0])),kids={};
+function split(cards){ // lands, everything else, and what is attached to each card
+  const on=new Set(cards.map(c=>c[0])),kids={};
   cards.forEach(c=>{if(c[5]&&on.has(c[5]))(kids[c[5]]=kids[c[5]]||[]).push(c)});
   const top=cards.filter(c=>!(c[5]&&on.has(c[5]))),isLand=c=>(c[4]&T.land)&&!(c[4]&T.cre);
-  const draw=c=>slot(c,before,kids[c[0]]);
-  fill(lands,top.filter(isLand).sort((a,b)=>a[1]-b[1]).map(draw));fill(others,top.filter(c=>!isLand(c)).map(draw));
+  return {kids,lands:top.filter(isLand).sort((a,b)=>a[1]-b[1]),others:top.filter(c=>!isLand(c))};
+}
+function side(cards,prev,lands,others){
+  const before=prev&&new Set(prev.map(c=>c[0])),g=split(cards),draw=c=>slot(c,before,g.kids[c[0]]);
+  fill(lands,g.lands.map(draw));fill(others,g.others.map(draw));
 }
 function bar(id,name,f,i,prev,on){
   const b=$(id),life=el('span','life'+(prev&&f.l[i]<prev.l[i]?' down':prev&&f.l[i]>prev.l[i]?' up':''),f.l[i]);
@@ -208,12 +217,152 @@ function go(i){at=Math.max(0,Math.min(frames.length-1,i));$('zoom').hidden=true;
 function pause(){clearTimeout(timer);timer=null;$('play').textContent='Play'}
 function tick(){if(at>=frames.length-1)return pause();go(at+1);timer=setTimeout(tick,+$('speed').value)}
 function toggle(){if(timer)return pause();if(at>=frames.length-1)go(0);$('play').textContent='Pause';timer=setTimeout(tick,400)}
+
+// ---- save as a video ----
+// The board is drawn on a canvas and recorded in real time by the browser. Nothing is uploaded.
+const SHAPES={wide:[1920,1080],tall:[1080,1920]},HOLD=2500;
+let rec=null;
+const turnStart=t=>frames.findIndex(f=>f.t===t),turnEnd=t=>frames.map(f=>f.t).lastIndexOf(t);
+function clip(){
+  const a=turnStart(+$('vfrom').value),b=turnEnd(+$('vto').value);
+  return {from:Math.min(a,b),to:Math.max(a,b),ms:+$('vspeed').value,shape:$('vshape').value,
+    me:$('vme').value.trim()||'Me',opp:$('vopp').checked&&R.opp?R.opp.split('#')[0]:'Opponent'};
+}
+const mmss=ms=>{const s=Math.round(ms/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+const lengthOf=c=>(c.to-c.from+1)*c.ms+HOLD;
+function vinfo(){$('vlen').textContent='Length: '+mmss(lengthOf(clip()))+'. Making it takes as long as watching it.'}
+function openVideo(){
+  pause();
+  if(!$('vfrom').options.length){
+    [...new Set(frames.map(f=>f.t))].forEach(t=>['vfrom','vto'].forEach(id=>{const o=el('option','',t?'Turn '+t:'Opening hands');o.value=t;$(id).append(o)}));
+    $('vto').selectedIndex=$('vto').options.length-1;$('vme').value=R.me?R.me.split('#')[0]:'';
+  }
+  $('vstatus').textContent='';$('vid').hidden=false;vinfo();$('vfrom').focus();
+}
+function say(text,c){ // the play-by-play as someone else would read it
+  return text.replace(/^You (play|cast|draw|create|gain|lose|discard|mill|sacrifice) /,(_,v)=>c.me+' '+v+'s ')
+    .replace(/^Opponent (?=(play|cast|draw|create|gain|lose|discard|mill|sacrifice)s )/,()=>c.opp+' ')
+    .replace(/ damage to you$/,()=>' damage to '+c.me).replace(/ damage to opponent$/,()=>' damage to '+c.opp);
+}
+async function loadPictures(c){
+  const urls=new Set();
+  for(let i=c.from;i<=c.to;i++)for(const k of ['mb','ob','mh','st'])for(const x of frames[i][k])if(pics[key(x[1])])urls.add(pics[key(x[1])]);
+  const out={};
+  await Promise.all([...urls].map(u=>new Promise(done=>{const im=new Image();im.crossOrigin='anonymous';
+    im.onload=()=>{out[u]=im;done()};im.onerror=done;im.src=u})));
+  return out;
+}
+function paint(x,W,H,i,c,imgs){
+  const f=frames[i],p=i>c.from?frames[i-1]:null,tall=H>W,font=(px,b)=>x.font=(b?'700 ':'400 ')+px+'px "Segoe UI",Inter,system-ui,sans-serif';
+  const text=(t,X,Y,px,color,b,max)=>{font(px,b);x.fillStyle=color;x.textBaseline='middle';
+    if(max&&x.measureText(t).width>max){while(t&&x.measureText(t+'\u2026').width>max)t=t.slice(0,-1);t+='\u2026'}x.fillText(t,X,Y);return x.measureText(t).width};
+  const box=(X,Y,w,h,r,color)=>{x.beginPath();x.roundRect(X,Y,w,h,r);x.fillStyle=color;x.fill()};
+  x.fillStyle='#111824';x.fillRect(0,0,W,H);
+  const BW=tall?W:W-440,head=tall?84:62,barH=tall?66:52,foot=tall?330:34,h=Math.floor((H-head-foot-2*barH-44)/5),w=Math.round(h*.716),h0=h,w0=w;
+  // one card, centred on X,Y
+  const face=(grp,X,Y,o,ring,q=1)=>{
+    const cd=R.cards[grp],im=imgs[pics[key(grp)]];
+    x.save();x.translate(X,Y);x.scale(q,q);if(o&&(o[4]&T.tap))x.rotate(Math.PI/2);
+    if(ring)box(-w/2-5,-h/2-5,w+10,h+10,w*.07,ring);
+    x.beginPath();x.roundRect(-w/2,-h/2,w,h,w*.05);x.save();x.clip();
+    if(im)x.drawImage(im,-w/2,-h/2,w,h);else{x.fillStyle='#26324a';x.fillRect(-w/2,-h/2,w,h);text(cd?cd[0]:'Face-down card',-w/2+8,-h/2+20,15,'#e6ebf2',true,w-16)}
+    x.restore();x.restore();
+  };
+  // a full row first gets smaller cards, then overlaps them with the numbers on the side that still shows
+  const row=(cards,Y,kids,before)=>{
+    const room=BW-40,full=cards.reduce((a,o)=>a+((o[4]||0)&T.tap?h0:w0)+10+(kids[o[0]]||[]).length*20,0),q=Math.max(.65,Math.min(1,room/full)),w=w0*q,h=h0*q;
+    const wide=o=>((o[4]||0)&T.tap?h:w)+10+(kids[o[0]]||[]).length*20,total=cards.reduce((a,o)=>a+wide(o),0);
+    const cut=total>room&&cards.length>1?(total-room)/(cards.length-1):0;
+    let X=(BW-Math.min(total,room))/2;
+    for(const o of cards){
+      const fl=o[4]||0,tapped=fl&T.tap,cw=tapped?h:w,k=kids[o[0]]||[],cx=X+5+cw/2,low=(tapped?w:h)/2;
+      k.slice().reverse().forEach((a,n)=>face(a[1],X+5+cw-w/2+20*(k.length-n),Y,null,'',q));
+      face(o[1],cx,Y,o,fl&T.att?'#ff8a7a':fl&T.blk?'#7fb0ff':before&&!before.has(o[0])?'#ffd479':'',q);
+      const tag=(t,right,color,up=0)=>{font(tall?26:20,true);const tw=x.measureText(t).width+14,th=tall?34:27;
+        const tx=right?cx+cw/2-tw-3:cx-cw/2+3,ty=Y+low-(th+3)*(up+1);box(tx,ty,tw,th,6,'#0d121bee');text(t,tx+7,ty+th/2+1,tall?26:20,color,true)};
+      const pt=(fl&T.cre)&&o[2]!=null;
+      if(o[6])tag(Object.entries(o[6]).map(([n,v])=>n==='Loyalty'?'\u2726 '+v:v+'\u00d7 '+n).join(', '),false,'#ffd479',pt&&(cut||cw<190)?1:0);
+      if(pt)tag(o[2]+'/'+(o[3]??0),!cut,'#fff');
+      X+=wide(o)-cut;
+    }
+  };
+  // header
+  const turn=f.t?'Turn '+f.t:'Opening hands';
+  text(c.me+' vs '+c.opp,24,head/2,tall?38:30,'#fff',true,BW-(tall?320:360));
+  font(tall?32:26,true);text(turn,BW-24-x.measureText(turn).width,head/2,tall?32:26,'#ffd479',true);
+  const bar=(name,i2,Y,on)=>{
+    const px=tall?30:24,down=p&&f.l[i2]<p.l[i2],up=p&&f.l[i2]>p.l[i2];font(tall?44:36,true);
+    const lw=Math.max(tall?92:74,x.measureText(f.l[i2]).width+28);box(24,Y+4,lw,barH-8,10,down?'#8f342d':up?'#23704e':'#1d2a3f');
+    const tw=x.measureText(f.l[i2]).width;text(f.l[i2],24+(lw-tw)/2,Y+barH/2+1,tall?44:36,'#fff',true);
+    const nw=text(name,24+lw+18,Y+barH/2,px,on?'#ffd479':'#e6ebf2',true,BW*.4);
+    text('Hand '+(i2?f.oh:f.mh).length+'   Library '+f.n[i2]+'   Graveyard '+(i2?f.og:f.mg).length,24+lw+18+nw+28,Y+barH/2,px*.85,'#aab4c3');
+  };
+  const ids=a=>a&&new Set(a.map(o=>o[0])),them=split(f.ob),us=split(f.mb);let Y=head;
+  bar(c.opp,1,Y,f.t&&!f.a);Y+=barH+6;
+  row(them.lands,Y+h/2,them.kids,ids(p&&p.ob));Y+=h+6;row(them.others,Y+h/2,them.kids,ids(p&&p.ob));Y+=h+7;
+  x.fillStyle='#2d3a50';x.fillRect(24,Y,BW-48,2);Y+=9;
+  row(us.others,Y+h/2,us.kids,ids(p&&p.mb));Y+=h+6;row(us.lands,Y+h/2,us.kids,ids(p&&p.mb));Y+=h+4;
+  bar(c.me,0,Y,f.t&&f.a);Y+=barH+6;
+  row(f.mh.map(o=>[o[0],o[1]]),Y+h/2,{},ids(p&&p.mh));Y+=h;
+  // what happened, newest last
+  const said=[];for(let n=i;n>=c.from&&said.length<30;n--)(frames[n].e||[]).slice().reverse().forEach(e=>said.push([n===i,e[0],say(e[1],c)]));
+  const px=tall?34:22,lh=tall?50:36,LX=tall?24:BW+20,LW=W-LX-20,top=tall?H-foot+12:300,n=tall?5:Math.floor((H-top-50)/lh);
+  if(!tall){x.fillStyle='#0d121b';x.fillRect(BW,0,W-BW,H);text('Stack'+(f.st.length?' ('+f.st.length+')':''),LX,30,20,'#8d98aa')}
+  if(!tall)f.st.slice(0,3).forEach((s,k)=>{x.save();const q=.82*180/h;x.translate(LX+70+k*135,150);x.scale(q,q);face(s[1],0,0,null);x.restore()});
+  const wrap=(t,b)=>{font(px,b);const out=[''];for(const w of t.split(' ')){const s=(out.at(-1)+' '+w).trim();
+    if(out.at(-1)&&x.measureText(s).width>LW-20)out.push(w);else out[out.length-1]=s}return out};
+  const show=[];let used=0;
+  for(const [now,mine,t] of said){const ls=wrap(t,now);if(used+ls.length>n)break;used+=ls.length;show.unshift([now,mine,ls])}
+  let y=top;
+  for(const [now,mine,ls] of show){const bh=lh*ls.length;if(now)box(LX-6,y+2,LW+12,bh-4,8,'#1d2a3f');
+    x.fillStyle=mine?'#4c8dff':'#ff8a7a';x.fillRect(LX,y+8,4,bh-16);ls.forEach((t,k)=>text(t,LX+14,y+lh*k+lh/2,px,now?'#fff':'#aab4c3',now,LW-20));y+=bh}
+  text('Arena Stat Tracker. Unofficial Fan Content, \u00a9Wizards of the Coast.',tall?24:24,H-(tall?28:18),tall?22:16,'#8d98aa',false,BW-48);
+}
+function ending(x,W,H){
+  const t={win:'WIN',loss:'LOSS',draw:'DRAW'}[R.result];if(!t)return;
+  x.fillStyle='#0d121bb0';x.fillRect(0,0,W,H);x.textAlign='center';x.textBaseline='middle';x.font='700 '+Math.round(W/8)+'px "Segoe UI",Inter,system-ui,sans-serif';
+  x.fillStyle=R.result==='win'?'#5fd39a':R.result==='loss'?'#ff8a7a':'#fff';x.fillText(t,W/2,H/2);x.textAlign='start';
+}
+async function makeVideo(){
+  const type=['video/mp4;codecs=avc1.640028','video/mp4','video/webm;codecs=vp9','video/webm'].find(t=>window.MediaRecorder&&MediaRecorder.isTypeSupported(t));
+  if(!type){$('vstatus').textContent='This browser can\'t make videos. Open this page in Chrome or Edge.';return}
+  const c=clip(),[W,H]=SHAPES[c.shape],job=rec={stop:false};
+  $('vmake').disabled=true;$('vstatus').textContent='Loading card pictures...';
+  try{
+    const imgs=await loadPictures(c),canvas=el('canvas'),still=el('canvas');canvas.width=still.width=W;canvas.height=still.height=H;
+    const x=canvas.getContext('2d'),sx=still.getContext('2d'),chunks=[],total=lengthOf(c);
+    sx.imageSmoothingQuality='high';
+    const r=new MediaRecorder(canvas.captureStream(30),{mimeType:type,videoBitsPerSecond:5e6});
+    r.ondataavailable=e=>e.data.size&&chunks.push(e.data);
+    let shown=-1;
+    const draw=ms=>{
+      const n=Math.min(c.to-c.from,Math.floor(ms/c.ms)),end=ms>=(c.to-c.from+1)*c.ms&&c.to===frames.length-1,k=end?-2:n;
+      if(k!==shown){shown=k;paint(sx,W,H,c.from+n,c,imgs);if(end)ending(sx,W,H)}
+      x.drawImage(still,0,0);x.fillStyle='#4c8dff';x.fillRect(0,H-6,W*Math.min(1,ms/total),6); // the moving bar keeps frames coming
+    };
+    draw(0);r.start(1000);const t0=performance.now();
+    await new Promise(done=>{const timer=setInterval(()=>{const ms=performance.now()-t0;
+      if(job.stop||ms>=total){clearInterval(timer);return done()}
+      draw(ms);$('vstatus').textContent='Making the video: '+mmss(ms)+' of '+mmss(total)+'. Keep this tab open and in front.'},33)});
+    await new Promise(done=>{r.onstop=done;r.stop()});
+    if(job.stop){$('vstatus').textContent='Stopped. Nothing was saved.';return}
+    const a=el('a'),blob=new Blob(chunks,{type}),url=URL.createObjectURL(blob);
+    a.href=url;a.download='arena-replay-'+new Date(R.ms||Date.now()).toISOString().slice(0,10)+(c.shape==='tall'?'-tall':'')+(type.includes('mp4')?'.mp4':'.webm');
+    document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+    $('vstatus').textContent='Saved to your Downloads folder as '+a.download+' ('+(blob.size/1e6).toFixed(1)+' MB).';
+  }catch(e){$('vstatus').textContent='The video could not be made: '+e.message}
+  finally{$('vmake').disabled=false;rec=null}
+}
+function closeVideo(){if(rec)rec.stop=true;$('vid').hidden=true}
 const step=d=>{pause();go(at+d)};
 $('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);$('play').onclick=toggle;
 $('seek').oninput=e=>{pause();go(+e.target.value)};$('turns').onchange=e=>{pause();go(+e.target.value)};
+$('video').onclick=openVideo;$('vmake').onclick=makeVideo;$('vclose').onclick=closeVideo;
+['vfrom','vto','vspeed'].forEach(id=>$(id).onchange=vinfo);
 $('pclose').onclick=()=>$('pile').hidden=true;
 addEventListener('keydown',e=>{
-  if(e.key==='Escape')$('pile').hidden=true;
+  if(e.key==='Escape'){$('pile').hidden=true;closeVideo()}
+  if(!$('vid').hidden)return;
   if(!R||/SELECT|INPUT|BUTTON/.test(e.target.tagName)&&(e.key===' '||e.target.tagName!=='BUTTON'))return;
   if(e.key==='ArrowRight')step(1);else if(e.key==='ArrowLeft')step(-1);else if(e.key===' '){e.preventDefault();toggle()}});
 addEventListener('resize',render);addEventListener('hashchange',()=>location.reload());
@@ -231,8 +380,17 @@ BODY = """
 <footer class="app"><button id="prev" aria-label="Back one step">Back</button><button id="play">Play</button>
 <button id="next" aria-label="Forward one step">Next</button><select id="turns" aria-label="Jump to turn"></select>
 <input type="range" id="seek" min="0" value="0" aria-label="Position in the game"><span id="pos"></span>
-<select id="speed" aria-label="Speed"><option value="2400">Slow</option><option value="1300" selected>Normal</option><option value="600">Fast</option></select></footer>
-<img id="zoom" alt="" hidden><div id="pile" role="dialog" aria-labelledby="ptitle" hidden><h1 id="ptitle"></h1><button id="pclose">Close</button><div class="in" id="pcards"></div></div>
+<select id="speed" aria-label="Speed"><option value="2400">Slow</option><option value="1300" selected>Normal</option><option value="600">Fast</option></select>
+<button id="video">Save video</button></footer>
+<div id="vid" role="dialog" aria-labelledby="vtitle" hidden><div class="panel"><h1 id="vtitle">Save as a video</h1>
+<p>Makes a video file you can post anywhere. It is made on your PC and nothing is uploaded.</p>
+<label>From <select id="vfrom"></select></label><label>To <select id="vto"></select></label>
+<label>Shape <select id="vshape"><option value="wide">Wide (YouTube, Discord)</option><option value="tall">Tall (Shorts, TikTok, Reels)</option></select></label>
+<label>Speed <select id="vspeed"><option value="2400">Slow</option><option value="1300" selected>Normal</option><option value="600">Fast</option></select></label>
+<label>Your name in the video <input id="vme" maxlength="30"></label>
+<label class="chk"><input type="checkbox" id="vopp"> Show the opponent's name</label>
+<div id="vlen"></div><div class="btns"><button id="vmake">Make video</button><button id="vclose">Close</button></div><div id="vstatus" role="status"></div></div></div>
+<img id="zoom" alt="" crossorigin="anonymous" hidden><div id="pile" role="dialog" aria-labelledby="ptitle" hidden><h1 id="ptitle"></h1><button id="pclose">Close</button><div class="in" id="pcards"></div></div>
 """
 
 

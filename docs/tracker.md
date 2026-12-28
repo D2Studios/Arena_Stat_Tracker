@@ -26,6 +26,9 @@ arena-history matchups --deck "Jeskai"   # your decks against each opponent deck
 arena-history repeats         # the same opponent deck in back-to-back matches, against chance
 ```
 
+An opponent whose deck matches no meta list is an "Off-meta deck". If they showed a Jace planeswalker
+in any game of the match it's named "Off meta - Jace" instead, in saved games too.
+
 `repeats` (also on the dashboard's Match history page, where a repeat is tagged "2 in a row")
 looks at every saved match in order, whatever the queue or the break between them. An unclear or
 off-meta opponent ends a run, since we can't say it was the same deck. "Chance" puts the same
@@ -57,6 +60,9 @@ a turn picker move through it.
   around: Arena's two and the copies in `<data dir>\logs`. A game whose log is gone can't be replayed.
 - One small compressed file per game in `tracker\replays`. Delete a file to drop that replay; delete
   `replays\index.json` as well to have the logs read again.
+- **Save video** turns the turns you pick into a video file (wide, or tall for Shorts and TikTok). The browser
+  records it on your PC, so it takes as long as the video lasts. The opponent is called "Opponent" unless
+  you tick the box, and you can change your own name. Chrome and Edge make an MP4; browsers that can't, a WebM.
 - The opponent's hand shows as card backs, except cards Arena revealed. Spell targets aren't shown yet.
 - Card pictures load from Scryfall when you open a replay (only card names and sets are sent). Offline,
   cards are plain tiles with their names.

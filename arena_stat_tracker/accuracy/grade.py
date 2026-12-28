@@ -24,7 +24,7 @@ from typing import Any, Iterable, Optional
 
 from ..guesser.guess import OTHER, Guesser
 from ..guesser.meta import norm
-from .collect import AccuracyGame, DecisionRecord
+from .collect import AccuracyGame, DecisionRecord, name_off_meta
 
 SETTLED_P = 0.75
 MIN_CARDS = 4
@@ -99,6 +99,7 @@ def grade_guesses(games: list[AccuracyGame], guesser: Guesser, labels: Optional[
             r.guess.update(_guess_scores(r.guess, r.turns))
             prior = _merge(prior, r.final_seen)
             done += 1
+    name_off_meta(games)
     return done
 
 

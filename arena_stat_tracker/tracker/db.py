@@ -203,7 +203,7 @@ def sync_accuracy(conn: sqlite3.Connection, games: Iterable) -> SyncResult:
     Adds the deck guesser's call, Arena's deck name and the closest meta deck. A game the
     shuffle history doesn't have yet still gets a row, with what this history knows.
     """
-    from ..guesser.guess import OTHER
+    from ..guesser.guess import answer_name
     have = _keys(conn)
     res = SyncResult()
     now = _now()
@@ -213,9 +213,7 @@ def sync_accuracy(conn: sqlite3.Connection, games: Iterable) -> SyncResult:
             res.new += key not in have
             res.updated += key in have
             g = a.guess or {}
-            opp = g.get("answer") or ""
-            if opp == OTHER:
-                opp = "Off-meta deck"
+            opp = answer_name(g)
             arch = (a.my_archetype or {}).get("name") or ""
             if not is_standard(a.event_id) and g.get("answer_source") != "label":
                 opp = arch = ""         # the deck lists are Standard's, so any name would be wrong
