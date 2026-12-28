@@ -136,3 +136,9 @@ def test_video_hides_the_opponent_unless_asked():
     page = render()
     assert '<input type="checkbox" id="vopp">' in page      # off to start with
     assert "$('vopp').checked&&R.opp?" in page and ":'Opponent'" in page
+
+
+def test_video_is_encoded_with_a_recording_to_fall_back_on():
+    from arena_stat_tracker.tracker.replay_page import render
+    page = render()
+    assert "blob=await encodeVideo(" in page and page.count("blob=await recordVideo(") == 2

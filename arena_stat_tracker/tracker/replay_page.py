@@ -219,8 +219,9 @@ function tick(){if(at>=frames.length-1)return pause();go(at+1);timer=setTimeout(
 function toggle(){if(timer)return pause();if(at>=frames.length-1)go(0);$('play').textContent='Pause';timer=setTimeout(tick,400)}
 
 // ---- save as a video ----
-// The board is drawn on a canvas and recorded in real time by the browser. Nothing is uploaded.
-const SHAPES={wide:[1920,1080],tall:[1080,1920]},HOLD=2500;
+// The board is drawn on a canvas and turned into a video by the browser. Nothing is uploaded.
+// Browsers with a video encoder (WebCodecs) make it faster than it plays; the rest record it in real time.
+const SHAPES={wide:[1920,1080],tall:[1080,1920]},HOLD=2500,FPS=30;
 let rec=null;
 const turnStart=t=>frames.findIndex(f=>f.t===t),turnEnd=t=>frames.map(f=>f.t).lastIndexOf(t);
 function clip(){
@@ -230,7 +231,12 @@ function clip(){
 }
 const mmss=ms=>{const s=Math.round(ms/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
 const lengthOf=c=>(c.to-c.from+1)*c.ms+HOLD;
-function vinfo(){$('vlen').textContent='Length: '+mmss(lengthOf(clip()))+'. Making it takes as long as watching it.'}
+const encoding=(W,H)=>({codec:'avc1.640028',width:W,height:H,bitrate:5e6,framerate:FPS,avc:{format:'avc'}});
+async function canEncode(W,H){try{return !!window.VideoEncoder&&(await VideoEncoder.isConfigSupported(encoding(W,H))).supported}catch(e){return false}}
+async function vinfo(){
+  const c=clip(),t='Length: '+mmss(lengthOf(c))+'.';$('vlen').textContent=t;
+  if(!await canEncode(...SHAPES[c.shape])&&!$('vid').hidden)$('vlen').textContent=t+' In this browser, making it takes as long as watching it.';
+}
 function openVideo(){
   pause();
   if(!$('vfrom').options.length){
@@ -323,31 +329,83 @@ function ending(x,W,H){
   x.fillStyle='#0d121bb0';x.fillRect(0,0,W,H);x.textAlign='center';x.textBaseline='middle';x.font='700 '+Math.round(W/8)+'px "Segoe UI",Inter,system-ui,sans-serif';
   x.fillStyle=R.result==='win'?'#5fd39a':R.result==='loss'?'#ff8a7a':'#fff';x.fillText(t,W/2,H/2);x.textAlign='start';
 }
-async function makeVideo(){
+// Wraps encoded H.264 frames in an MP4 file: one video track, one chunk, index first so it can start playing at once.
+function mp4(samples,config,W,H){
+  const u8=(...a)=>a,u16=n=>[n>>8&255,n&255],u32=n=>[n>>>24,n>>>16&255,n>>>8&255,n&255],str=t=>[...t].map(c=>c.charCodeAt(0)),zero=n=>Array(n).fill(0);
+  const box=(type,...parts)=>{const b=parts.flat();return [...u32(b.length+8),...str(type),...b]},full=(type,flags,...parts)=>box(type,u32(flags),...parts);
+  const n=samples.length,tick=512,scale=FPS*tick,length=n*tick,matrix=[1,0,0,0,1,0,0,0,0x4000].flatMap((v,k)=>u32(k===8?0x40000000:v*65536));
+  const list=(items,f)=>[u32(items.length),items.flatMap(f)],keys=samples.flatMap((s,k)=>s.key?[k+1]:[]),shift=samples.map((s,k)=>s.at-k);
+  const moov=at=>box('moov',
+    full('mvhd',0,zero(8),u32(scale),u32(length),u32(65536),u16(256),zero(10),matrix,zero(24),u32(2)),
+    box('trak',full('tkhd',3,zero(8),u32(1),zero(4),u32(length),zero(16),matrix,u32(W*65536),u32(H*65536)),
+      box('mdia',full('mdhd',0,zero(8),u32(scale),u32(length),u16(0x55c4),u16(0)),
+        full('hdlr',0,zero(4),str('vide'),zero(12),str('Video'),u8(0)),
+        box('minf',full('vmhd',1,zero(8)),box('dinf',full('dref',0,u32(1),full('url ',1))),
+          box('stbl',full('stsd',0,u32(1),box('avc1',zero(6),u16(1),zero(16),u16(W),u16(H),u32(0x480000),u32(0x480000),zero(4),u16(1),zero(32),u16(24),u16(65535),
+              box('avcC',[...config]))),
+            full('stts',0,u32(1),u32(n),u32(tick)),
+            shift.some(Boolean)?full('ctts',1<<24,...list(shift,d=>[...u32(1),...u32(d*tick)])):[],
+            full('stss',0,...list(keys,u32)),full('stsc',0,u32(1),u32(1),u32(n),u32(1)),
+            full('stsz',0,u32(0),...list(samples,s=>u32(s.data.length))),full('stco',0,u32(1),u32(at)))))));
+  const top=box('ftyp',str('isom'),u32(512),str('isomiso2avc1mp41')),head=top.length+moov(0).length+8,size=samples.reduce((a,s)=>a+s.data.length,0);
+  return new Blob([new Uint8Array([...top,...moov(head),...u32(size+8),...str('mdat')]),...samples.map(s=>s.data)],{type:'video/mp4'});
+}
+// Both take draw(ms), which paints the canvas as it looks at that moment, and give back the file (null if stopped).
+async function encodeVideo(canvas,draw,total,job){
+  const W=canvas.width,H=canvas.height,frames=Math.ceil(total*FPS/1000),samples=[];let config=null,failed=null,wake=null;
+  const enc=new VideoEncoder({error:e=>{failed=e;if(wake)wake()},output:(chunk,meta)=>{
+    if(meta&&meta.decoderConfig&&meta.decoderConfig.description&&!config){const d=meta.decoderConfig.description;config=ArrayBuffer.isView(d)?new Uint8Array(d.buffer,d.byteOffset,d.byteLength).slice():new Uint8Array(d).slice()}
+    const data=new Uint8Array(chunk.byteLength);chunk.copyTo(data);samples.push({data,key:chunk.type==='key',at:Math.round(chunk.timestamp*FPS/1e6)})}});
+  enc.ondequeue=()=>{if(wake)wake()};
+  try{
+    enc.configure(encoding(W,H));
+    for(let k=0;k<frames;k++){
+      while(enc.encodeQueueSize>7&&!failed)await new Promise(done=>{wake=done});
+      if(failed)throw failed;
+      if(job.stop)return null;
+      draw(k*1000/FPS);
+      const f=new VideoFrame(canvas,{timestamp:Math.round(k*1e6/FPS),duration:Math.round(1e6/FPS)});
+      enc.encode(f,{keyFrame:k%(FPS*5)===0});f.close();
+      if(k%15===0)$('vstatus').textContent='Making the video: '+Math.round(k/frames*100)+'%';
+    }
+    await enc.flush();
+    if(failed||!config)throw failed||new Error('no video came back');
+    return job.stop?null:mp4(samples,config,W,H);
+  }finally{if(enc.state!=='closed')enc.close()}
+}
+async function recordVideo(canvas,draw,total,job){
   const type=['video/mp4;codecs=avc1.640028','video/mp4','video/webm;codecs=vp9','video/webm'].find(t=>window.MediaRecorder&&MediaRecorder.isTypeSupported(t));
-  if(!type){$('vstatus').textContent='This browser can\'t make videos. Open this page in Chrome or Edge.';return}
+  if(!type)throw new Error('this browser can\'t make videos. Open this page in Chrome or Edge.');
+  const r=new MediaRecorder(canvas.captureStream(FPS),{mimeType:type,videoBitsPerSecond:5e6}),chunks=[];
+  r.ondataavailable=e=>e.data.size&&chunks.push(e.data);
+  draw(0);r.start(1000);const t0=performance.now();
+  await new Promise(done=>{const timer=setInterval(()=>{const ms=performance.now()-t0;
+    if(job.stop||ms>=total){clearInterval(timer);return done()}
+    draw(ms);$('vstatus').textContent='Making the video: '+mmss(ms)+' of '+mmss(total)+'. Keep this tab open and in front.'},33)});
+  await new Promise(done=>{r.onstop=done;r.stop()});
+  return job.stop?null:new Blob(chunks,{type});
+}
+async function makeVideo(){
   const c=clip(),[W,H]=SHAPES[c.shape],job=rec={stop:false};
   $('vmake').disabled=true;$('vstatus').textContent='Loading card pictures...';
   try{
     const imgs=await loadPictures(c),canvas=el('canvas'),still=el('canvas');canvas.width=still.width=W;canvas.height=still.height=H;
-    const x=canvas.getContext('2d'),sx=still.getContext('2d'),chunks=[],total=lengthOf(c);
+    const x=canvas.getContext('2d'),sx=still.getContext('2d'),total=lengthOf(c);
     sx.imageSmoothingQuality='high';
-    const r=new MediaRecorder(canvas.captureStream(30),{mimeType:type,videoBitsPerSecond:5e6});
-    r.ondataavailable=e=>e.data.size&&chunks.push(e.data);
     let shown=-1;
     const draw=ms=>{
       const n=Math.min(c.to-c.from,Math.floor(ms/c.ms)),end=ms>=(c.to-c.from+1)*c.ms&&c.to===frames.length-1,k=end?-2:n;
       if(k!==shown){shown=k;paint(sx,W,H,c.from+n,c,imgs);if(end)ending(sx,W,H)}
-      x.drawImage(still,0,0);x.fillStyle='#4c8dff';x.fillRect(0,H-6,W*Math.min(1,ms/total),6); // the moving bar keeps frames coming
+      x.drawImage(still,0,0);x.fillStyle='#4c8dff';x.fillRect(0,H-6,W*Math.min(1,ms/total),6); // a recorder needs something moving
     };
-    draw(0);r.start(1000);const t0=performance.now();
-    await new Promise(done=>{const timer=setInterval(()=>{const ms=performance.now()-t0;
-      if(job.stop||ms>=total){clearInterval(timer);return done()}
-      draw(ms);$('vstatus').textContent='Making the video: '+mmss(ms)+' of '+mmss(total)+'. Keep this tab open and in front.'},33)});
-    await new Promise(done=>{r.onstop=done;r.stop()});
-    if(job.stop){$('vstatus').textContent='Stopped. Nothing was saved.';return}
-    const a=el('a'),blob=new Blob(chunks,{type}),url=URL.createObjectURL(blob);
-    a.href=url;a.download='arena-replay-'+new Date(R.ms||Date.now()).toISOString().slice(0,10)+(c.shape==='tall'?'-tall':'')+(type.includes('mp4')?'.mp4':'.webm');
+    let blob;
+    if(await canEncode(W,H)){
+      try{blob=await encodeVideo(canvas,draw,total,job)}
+      catch(e){console.warn('Encoding failed, recording instead',e);shown=-1;blob=await recordVideo(canvas,draw,total,job)}
+    }else blob=await recordVideo(canvas,draw,total,job);
+    if(!blob){$('vstatus').textContent='Stopped. Nothing was saved.';return}
+    const a=el('a'),url=URL.createObjectURL(blob);
+    a.href=url;a.download='arena-replay-'+new Date(R.ms||Date.now()).toISOString().slice(0,10)+(c.shape==='tall'?'-tall':'')+(blob.type.includes('mp4')?'.mp4':'.webm');
     document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
     $('vstatus').textContent='Saved to your Downloads folder as '+a.download+' ('+(blob.size/1e6).toFixed(1)+' MB).';
   }catch(e){$('vstatus').textContent='The video could not be made: '+e.message}
@@ -358,7 +416,7 @@ const step=d=>{pause();go(at+d)};
 $('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);$('play').onclick=toggle;
 $('seek').oninput=e=>{pause();go(+e.target.value)};$('turns').onchange=e=>{pause();go(+e.target.value)};
 $('video').onclick=openVideo;$('vmake').onclick=makeVideo;$('vclose').onclick=closeVideo;
-['vfrom','vto','vspeed'].forEach(id=>$(id).onchange=vinfo);
+['vfrom','vto','vspeed','vshape'].forEach(id=>$(id).onchange=vinfo);
 $('pclose').onclick=()=>$('pile').hidden=true;
 addEventListener('keydown',e=>{
   if(e.key==='Escape'){$('pile').hidden=true;closeVideo()}
@@ -386,7 +444,7 @@ BODY = """
 <p>Makes a video file you can post anywhere. It is made on your PC and nothing is uploaded.</p>
 <label>From <select id="vfrom"></select></label><label>To <select id="vto"></select></label>
 <label>Shape <select id="vshape"><option value="wide">Wide (YouTube, Discord)</option><option value="tall">Tall (Shorts, TikTok, Reels)</option></select></label>
-<label>Speed <select id="vspeed"><option value="2400">Slow</option><option value="1300" selected>Normal</option><option value="600">Fast</option></select></label>
+<label>Speed <select id="vspeed"><option value="2400">Slow</option><option value="1300" selected>Normal</option><option value="600">Fast</option><option value="300">Very fast</option></select></label>
 <label>Your name in the video <input id="vme" maxlength="30"></label>
 <label class="chk"><input type="checkbox" id="vopp"> Show the opponent's name</label>
 <div id="vlen"></div><div class="btns"><button id="vmake">Make video</button><button id="vclose">Close</button></div><div id="vstatus" role="status"></div></div></div>
