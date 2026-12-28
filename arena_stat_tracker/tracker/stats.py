@@ -44,6 +44,20 @@ def _wl(rows) -> dict:
     return {"wins": w, "losses": l, "matches": w + l, "winrate": (w / (w + l)) if w + l else None}
 
 
+def damage_totals(rows: list[dict]) -> dict:
+    """Total damage done and taken over these matches, and how many of their games it covers
+    (games saved before damage was kept count only once their log has been read again)."""
+    return {"done": sum(r["damage_done"] or 0 for r in rows), "taken": sum(r["damage_taken"] or 0 for r in rows),
+            "games": sum(r["damage_games"] or 0 for r in rows), "of": sum(r["games"] or 0 for r in rows)}
+
+
+def damage_line(d: dict) -> str:
+    if not d["games"]:
+        return ""
+    cover = f"{d['games']} games" if d["games"] == d["of"] else f"{d['games']} of {d['of']} games"
+    return f"Total damage: {d['done']:,} done, {d['taken']:,} taken ({cover})"
+
+
 # Arena's default names: "Imported Deck (13)" and "Imported Deck (11)" are different decks.
 _DEFAULT_NAMES = {"imported deck", "new deck", "deck"}
 

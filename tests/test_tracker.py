@@ -379,13 +379,13 @@ def test_deck_styles_sessions_and_odd_card():
     s = style_summary(rows)
     assert s["record"]["matches"] == 5 and s["styles"]["aggro"] == {"wins": 1, "losses": 1, "matches": 2, "winrate": 0.5}
     assert s["unknown"]["matches"] == 1 and s["play"]["matches"] == 3
-    page = dashboard._overview({"record": s["record"], "rank": "", "peak": "", "first_rank": "", "play": s["play"],
+    page = dashboard._overview({"damage": {"done": 0, "taken": 0, "games": 0, "of": 0}, "record": s["record"], "rank": "", "peak": "", "first_rank": "", "play": s["play"],
                                 "draw": s["draw"], "session": style_summary(sess)["record"], "session_start": 10 * h,
                                 "odd": ["Too many lands (flood): 9 of 10 games"], "session_odd": [],
                                 "decks": [], "recent": [], "matchups": [], "top_deck": "", "unclear": 0},
                                {"days": []})
     assert "Odd results" in page and "flood" in page and "This session" in page
-    page2 = dashboard._overview({**{"record": s["record"], "rank": "", "peak": "", "first_rank": "", "play": s["play"],
+    page2 = dashboard._overview({**{"damage": {"done": 0, "taken": 0, "games": 0, "of": 0}, "record": s["record"], "rank": "", "peak": "", "first_rank": "", "play": s["play"],
                                     "draw": s["draw"], "session": s["record"], "session_start": 0},
                                  "odd": [], "session_odd": [], "decks": [], "recent": [], "matchups": [],
                                  "top_deck": "", "unclear": 0}, {"days": []})
@@ -629,3 +629,77 @@ def test_chance_by_luck():
     assert 'class="tag">2% chance' in dashboard._luck_tag({"wins": 9, "losses": 1})
     assert 'class="muted">75% chance' in dashboard._luck_tag({"wins": 6, "losses": 4})
     assert dashboard._luck_tag({"wins": 5, "losses": 0}) == "" == dashboard._luck_tag({"wins": 9, "losses": 9})
+
+
+def _damage_log():
+    """A finished game: my attacker hits for 3 and dies in the same update, I bolt them for 3, they
+    hit themselves for 1, they hit me for 4, my own land pings me for 1, and creatures trade damage."""
+    from tests.synthetic_log import ME, OPP, ann, build, card, gre, gsm, hdr
+    lines = build()
+    dmg = lambda i, src, target, n: ann(i, "DamageDealt", [target], src, damage=n, type=1, markDamage=1)
+    first = gre(gsm(5, {
+        "gameObjects": [card(401, 1001, 28, ME), card(402, 1001, 28, OPP), card(403, 3002, 27, ME),
+                        card(404, 3001, 28, OPP), card(405, 2001, 28, ME)],
+        "annotations": [dmg(20, 401, 402, 2), dmg(21, 403, 2, 3), dmg(22, 404, 2, 1), dmg(23, 405, 1, 1)]}))
+    second = gre(gsm(6, {"diffDeletedInstanceIds": [401, 402],
+                         "annotations": [dmg(24, 401, 2, 3), dmg(25, 402, 1, 4)]}))
+    at = next(i for i, l in enumerate(lines) if "GameStage_GameOver" in l) - 1
+    extra = [x + "\n" for x in (hdr("GreToClientEvent"), first, hdr("GreToClientEvent"), second,
+                                hdr("GreToClientEvent"), second)]      # the last one is a re-send
+    return lines[:at] + extra + [l.replace('"gameStateId": 5', '"gameStateId": 7') for l in lines[at:]]
+
+
+def test_damage_counts_players_only_and_by_controller():
+    from arena_stat_tracker.logreader.state import Tracker
+    t = Tracker(None)
+    for ev in LogParser().parse_lines(_damage_log()):
+        t.feed(ev)
+    g = t.current_game
+    assert g.over and (g.damage_done, g.damage_taken) == (6, 5)
+
+
+def test_damage_backfills_older_games_from_a_full_copy_only():
+    old = _rec("m1")
+    old.draws = [object()] * 3
+    part, full = _rec("m1", damage_done=4, damage_taken=2), _rec("m1", damage_done=20, damage_taken=9)
+    part.draws, full.draws = [object()], [object()] * 3
+    assert merge_records([old], [part])[0].damage_done is None
+    got = merge_records([old], [full])[0]
+    assert (got.damage_done, got.damage_taken) == (20, 9)
+
+
+def test_damage_added_to_an_older_database(tmp_path):
+    import sqlite3
+    path = str(tmp_path / "games.db")
+    conn = db.connect(path)
+    db.sync_shuffle(conn, [_rec("m1")])
+    # make it look like one from before: no damage columns, the old view
+    conn.executescript("DROP VIEW matches; ALTER TABLE games DROP COLUMN damage_done;"
+                       "ALTER TABLE games DROP COLUMN damage_taken;"
+                       "CREATE VIEW matches AS SELECT match_id FROM games GROUP BY match_id;")
+    conn.close()
+    conn = db.connect(path)
+    assert match_rows(conn)[0]["damage_done"] is None
+    db.sync_shuffle(conn, [_rec("m1", damage_done=20, damage_taken=0)])
+    db.sync_shuffle(conn, [_rec("m1")])         # an older tracker version's copy doesn't wipe it
+    row = match_rows(conn)[0]
+    assert (row["damage_done"], row["damage_taken"], row["damage_games"]) == (20, 0, 1)
+
+
+def test_damage_totals_on_dashboard_and_cli(tmp_path, monkeypatch, capsys):
+    from arena_stat_tracker.shuffle.collect import save_records
+    from arena_stat_tracker.tracker.dashboard import build_data, render_html
+    monkeypatch.setenv("ARENA_STATS_DATA_DIR", str(tmp_path))
+    recs = [_rec("m1", damage_done=1200, damage_taken=8), _rec("m2", result="loss", ms=2_000, damage_done=5, damage_taken=21),
+            _rec("m3", ms=3_000)]
+    save_records(recs, str(tmp_path / "shuffle" / "games.json"))
+    assert history_main([]) == 0
+    assert "Total damage: 1,205 done, 29 taken (2 of 3 games)" in capsys.readouterr().out
+    page = render_html(build_data(db.connect()))
+    assert "Total damage done" in page and "1,205" in page and "14.5 a game over 2 of 3 games" in page
+
+
+def test_damage_is_never_shared():
+    from arena_stat_tracker.tracker import share
+    sent = share.anonymize(_rec("m1", damage_done=20, damage_taken=3).to_dict(), "00" * 32)
+    assert not [k for k in sent if "damage" in k]

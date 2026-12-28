@@ -70,6 +70,8 @@ class GameRecord:
     deck_id: str = ""                 # Arena's deck id
     opponent: str = ""                # opponent's Arena name
     turns: int = 0                    # last turn number reached
+    damage_done: Optional[int] = None     # damage my cards dealt to the opponent (None = saved before this was kept)
+    damage_taken: Optional[int] = None    # damage dealt to me, from any source
     # Filled in by add_streaks():
     match_index: int = 0              # order among all my matches
     win_streak_in: int = 0            # match wins in a row just before this match
@@ -316,7 +318,8 @@ def records_from_tracker(t: ShuffleTracker, cards: Optional[CardDB], source: str
                 event_id=m.event_id, best_of=_best_of(m),
                 on_play=(g.starting_player == g.my_seat) if g.starting_player else None,
                 result=g.outcome, match_result=m.outcome, deck=list(g.my_deck),
-                source_log=os.path.basename(source), turns=g.turn or 0)
+                source_log=os.path.basename(source), turns=g.turn or 0,
+                damage_done=g.damage_done, damage_taken=g.damage_taken)
             opp = m.opponent
             rec.opponent = opp.name if opp and opp.name else ""
             pick = t.deck_for(g.my_deck, m.event_id)
@@ -401,6 +404,9 @@ def merge_records(history: list[GameRecord], new: Iterable[GameRecord]) -> list[
                     setattr(old, f, getattr(r, f))
             if not old.turns and r.turns:
                 old.turns = r.turns
+            # Only from a copy that saw as much of the game: a log that joined late has part of the damage.
+            if old.damage_done is None and r.damage_done is not None and len(r.draws) >= len(old.draws):
+                old.damage_done, old.damage_taken = r.damage_done, r.damage_taken
     recs = sorted(best.values(), key=lambda r: (r.started_ms or 0, r.match_id, r.game_number))
     add_streaks(recs)
     return recs

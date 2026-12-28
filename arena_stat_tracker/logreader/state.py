@@ -72,6 +72,7 @@ class GameObject:
     has_summoning_sickness: bool = False
     attack_state: str = ""     # Declared, Attacking (empty when not attacking)
     block_state: str = ""      # Declared, Blocking, Blocked, Unblocked
+    source_grp_id: int = 0     # for abilities on the stack: the card they come from
 
     @classmethod
     def from_msg(cls, o: dict) -> "GameObject":
@@ -97,6 +98,7 @@ class GameObject:
             has_summoning_sickness=bool(o.get("hasSummoningSickness")),
             attack_state=_strip("AttackState_", o.get("attackState")),
             block_state=_strip("BlockState_", o.get("blockState")),
+            source_grp_id=o.get("objectSourceGrpId", 0),
         )
 
 
@@ -239,6 +241,9 @@ class Game:
         self.last_state_id = 0
         self.decision: Optional[Decision] = None
         self._root: dict[int, int] = {}   # instance id -> first instance id of that card
+        self._controller: dict[int, int] = {}   # instance id -> last controller (survives deletes)
+        self.damage_done = 0       # damage my cards dealt to the opponent
+        self.damage_taken = 0      # damage dealt to me, from any source (my own cards too)
 
     # ----- helpers -----
     @property
@@ -653,6 +658,7 @@ class Tracker:
         for o in gs.get("gameObjects", []) or []:
             obj = GameObject.from_msg(o)
             g.objects[obj.instance_id] = obj
+            g._controller[obj.instance_id] = obj.controller
             self._note_seen(g, obj)
 
         for iid in gs.get("diffDeletedInstanceIds", []) or []:
@@ -761,6 +767,13 @@ class Tracker:
             for target in affected:
                 if target in g.players:
                     tname = f"P{target}"
+                    if isinstance(dmg, int):
+                        # A spell or creature can be gone by the time its damage is reported, so
+                        # its controller comes from the last time we saw it.
+                        if target == g.my_seat:
+                            g.damage_taken += dmg
+                        elif g._controller.get(a.get("affectorId", 0)) != target:
+                            g.damage_done += dmg
                 else:
                     t = g.objects.get(target)
                     tname = self._name(t.grp_id) if t else f"#{target}"

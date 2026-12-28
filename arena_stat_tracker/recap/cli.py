@@ -25,7 +25,8 @@ def recap_dir() -> str:
 
 
 def _update() -> None:
-    """Read new games from the logs into both histories (same as running the two tools)."""
+    """Read new games from the logs into both histories (same as running the two tools), and save
+    their replays."""
     from ..accuracy.cli import main as accuracy_main
     from ..shuffle.cli import main as shuffle_main
     for name, fn, args in (("shuffle history", shuffle_main, []), ("deck history", accuracy_main, ["--json"])):
@@ -38,6 +39,12 @@ def _update() -> None:
             pass
         except Exception as exc:  # keep going: the recap still works from what's saved
             print(f"  {name} update failed: {exc}", file=sys.stderr)
+    print("  updating replays ...", file=sys.stderr)
+    try:
+        from ..tracker import replays
+        replays.update()
+    except Exception as exc:
+        print(f"  replays update failed: {exc}", file=sys.stderr)
 
 
 def main(argv: Optional[list[str]] = None) -> int:

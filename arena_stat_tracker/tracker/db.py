@@ -41,6 +41,8 @@ CREATE TABLE IF NOT EXISTS games (
     opening_lands   INTEGER,              -- lands in the first 7 dealt (-1 unknown)
     kept_lands      INTEGER,              -- lands in the hand kept (-1 unknown)
     turns           INTEGER,
+    damage_done     INTEGER,              -- damage dealt to the opponent (NULL = not recorded)
+    damage_taken    INTEGER,              -- damage dealt to me
     rank            TEXT DEFAULT '',      -- my constructed rank going in (ranked games)
     deck_hash       TEXT DEFAULT '',      -- this exact main deck (see decks)
     deck_name       TEXT DEFAULT '',      -- Arena's name for my deck
@@ -64,6 +66,9 @@ CREATE TABLE IF NOT EXISTS decks (
     first_ms        INTEGER,
     last_ms         INTEGER
 );
+"""
+
+_VIEW = """
 CREATE VIEW IF NOT EXISTS matches AS
     SELECT match_id,
            MIN(started_ms) AS started_ms,
@@ -80,7 +85,10 @@ CREATE VIEW IF NOT EXISTS matches AS
            MAX(deck_hash) AS deck_hash,
            MAX(my_archetype) AS my_archetype,
            MAX(CASE WHEN game_number = 1 THEN on_play END) AS on_play_g1,
-           MAX(CASE WHEN opp_deck_settled = 1 THEN opp_deck END) AS opp_deck
+           MAX(CASE WHEN opp_deck_settled = 1 THEN opp_deck END) AS opp_deck,
+           SUM(damage_done) AS damage_done,
+           SUM(damage_taken) AS damage_taken,
+           COUNT(damage_done) AS damage_games
     FROM games GROUP BY match_id;
 """
 
@@ -96,9 +104,25 @@ def connect(path: Optional[str] = None) -> sqlite3.Connection:
     conn = sqlite3.connect(path, timeout=10)
     conn.row_factory = sqlite3.Row
     conn.executescript(_SCHEMA)
+    _add_damage(conn)
+    conn.executescript(_VIEW)
     conn.execute("INSERT OR IGNORE INTO meta VALUES ('schema_version', ?)", (str(SCHEMA_VERSION),))
     conn.commit()
     return conn
+
+
+def _add_damage(conn: sqlite3.Connection) -> None:
+    """Databases made before damage was kept: add its columns and drop the old matches view."""
+    have = {r[1] for r in conn.execute("PRAGMA table_info(games)")}
+    for col in ("damage_done", "damage_taken"):
+        if col not in have:
+            try:
+                conn.execute(f"ALTER TABLE games ADD COLUMN {col} INTEGER")
+            except sqlite3.OperationalError as exc:     # the app or watcher added it a moment ago
+                if "duplicate column" not in str(exc):
+                    raise
+    if "damage_games" not in {r[1] for r in conn.execute("PRAGMA table_info(matches)")}:
+        conn.execute("DROP VIEW IF EXISTS matches")
 
 
 def deck_hash(grp_ids: Iterable[int]) -> str:
@@ -142,8 +166,9 @@ def sync_shuffle(conn: sqlite3.Connection, recs: Iterable) -> SyncResult:
             conn.execute("""
                 INSERT INTO games (match_id, game_number, started_ms, event_id, best_of, ranked,
                     opponent, result, match_result, on_play, mulligans, opening_lands, kept_lands,
-                    turns, rank, deck_hash, deck_name, source_log, shuffle_json, updated_ms)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    turns, rank, deck_hash, deck_name, source_log, shuffle_json, updated_ms,
+                    damage_done, damage_taken)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 ON CONFLICT(match_id, game_number) DO UPDATE SET
                     started_ms = COALESCE(excluded.started_ms, started_ms),
                     event_id = excluded.event_id, best_of = excluded.best_of, ranked = excluded.ranked,
@@ -157,7 +182,9 @@ def sync_shuffle(conn: sqlite3.Connection, recs: Iterable) -> SyncResult:
                     deck_hash = excluded.deck_hash,
                     deck_name = CASE WHEN deck_name = '' THEN excluded.deck_name ELSE deck_name END,
                     source_log = excluded.source_log, shuffle_json = excluded.shuffle_json,
-                    updated_ms = excluded.updated_ms
+                    updated_ms = excluded.updated_ms,
+                    damage_done = COALESCE(excluded.damage_done, damage_done),
+                    damage_taken = COALESCE(excluded.damage_taken, damage_taken)
             """, (r.match_id, r.game_number, r.started_ms, r.event_id, r.best_of, int(r.ranked),
                   r.opponent, r.result, r.match_result,
                   None if r.on_play is None else int(r.on_play),
@@ -165,7 +192,7 @@ def sync_shuffle(conn: sqlite3.Connection, recs: Iterable) -> SyncResult:
                   first.lands if first and len(first.cards) == 7 else -1,
                   kept.lands if kept else -1,
                   r.turns, r.rank, dh, r.deck_name, r.source_log,
-                  json.dumps(r.to_dict()), now))
+                  json.dumps(r.to_dict()), now, r.damage_done, r.damage_taken))
             _upsert_deck(conn, dh, r.deck, r.deck_name, r.deck_id, r.started_ms)
     return res
 

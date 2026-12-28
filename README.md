@@ -5,7 +5,8 @@ A private stat tracker for your own Magic: The Gathering Arena games, for Window
 It reads the log file Arena writes on your PC (`Player.log`), keeps every game you play in a
 local database, and shows your stats in a dashboard page: record, rank by day, play vs draw,
 each deck and every version of it, matchups, land luck (flood and screw against a fair
-shuffle), and how often you face each meta deck. Standard Bo1, Bo3 and every other format are kept
+shuffle), total damage done and taken, and how often you face each meta deck. You can also replay finished
+games move by move. Standard Bo1, Bo3 and every other format are kept
 separate; opponent decks are named in Standard only.
 
 ## What it does and doesn't do
@@ -25,6 +26,8 @@ separate; opponent decks are named in Standard only.
   MTGGoldfish so the Meta section can name the decks you faced. Copies installed from this
   page's older installers also look here once a day for a newer version (a plain request that
   sends nothing about you).
+- **Replays** ask [Scryfall](https://scryfall.com) for card pictures when you open one. Only the
+  cards' names and sets are sent.
 - No live play advice. The optional **Deck guess** switch (off by default) opens a small
   always-on-top window that shows the opponent's likely deck during a game, worked out on your
   PC from the cards they've shown and the public Standard meta (click Update meta once first). The
