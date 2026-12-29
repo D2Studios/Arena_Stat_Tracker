@@ -15,7 +15,7 @@ import os
 import sqlite3
 from typing import Optional
 
-from . import FAN_NOTICE, cardstats, db, forecast, highlights, replays, statcard
+from . import FAN_NOTICE, cardstats, db, export, forecast, highlights, insights, replays, statcard, versions, whatif
 from ..gametypes import is_standard
 from ..guesser.guess import OFF_META, OFF_META_JACE
 from .history import match_rows
@@ -24,13 +24,13 @@ from .stats import (MIN_LUCK_MATCHES, OFF_P, STYLE_LABELS, STYLES, _deck_label, 
                     style_overrides, style_summary, type_stats)
 from .update import store_package
 
-SECTIONS = [("overview", "Overview"), ("meta", "Meta"), ("history", "Match history"), ("highlights", "Highlights"), ("decks", "Decks"),
-            ("cards", "Card win rates"), ("rank", "Rank"),
+SECTIONS = [("overview", "Overview"), ("insights", "Insights"), ("meta", "Meta"), ("history", "Match history"), ("highlights", "Highlights"), ("decks", "Decks"),
+            ("cards", "Card win rates"), ("whatif", "What-if"), ("rank", "Rank"),
             ("luck", "Land luck"), ("lab", "Lab vs real"), ("guesser", "Deck guesser"), ("allstats", "All stats"),
-            ("statcard", "Stat card")]
+            ("statcard", "Stat card"), ("export", "Export")]
 # Sections the game-type buttons change. Rank is one ladder for every ranked Constructed queue, and
 # Lab vs real and Deck guesser only cover Standard.
-TYPED = {"overview", "meta", "history", "highlights", "decks", "cards", "luck", "allstats"}
+TYPED = {"overview", "insights", "meta", "history", "highlights", "decks", "cards", "luck", "allstats", "export"}
 
 
 def lab_available() -> bool:
@@ -221,9 +221,14 @@ def _view(conn: sqlite3.Connection, label: str, game_type: Optional[str], acc: l
     sess = current_session(data["history"])
     data["history_stats"] = {"all": style_summary(data["history"], ov), "session": style_summary(sess, ov),
                              "session_start": sess[0]["started_ms"] if sess else 0}
-    data["decks"] = deck_stats(conn, game_type=gt)
+    name_of = lambda g: card_info(g)[0]  # noqa: E731
+    data["decks"] = deck_stats(conn, name_of=name_of, game_type=gt)
+    data["versions"] = versions.deck_versions(conn, name_of, gt)
     data["matchups"] = matchup_stats(conn, game_type=gt)
-    data["cards"] = cardstats.card_stats(_shuffle_recs(conn, {r["match_id"] for r in data["history"]}), card_info)
+    recs = _shuffle_recs(conn, {r["match_id"] for r in data["history"]})
+    data["cards"] = cardstats.card_stats(recs, card_info)
+    data["insights"] = insights.insights(data["history"], recs, data["cards"], ov)
+    data["summary"] = export.summary(conn, data, name_of)
     data["all"] = _all_stats(conn, acc, today, None if gt is None else {r["match_id"] for r in data["history"]})
     # The meta list is Standard's, so other formats are left out of it.
     data["meta"] = meta_view(conn, game_type=gt or "standard")
@@ -244,6 +249,8 @@ def build_data(conn: sqlite3.Connection, today: Optional[dt.date] = None, my_ran
     if len(data["types"]) > 1:
         for t in data["types"]:
             data["views"][t["key"]] = _view(conn, t["type"], t["type"], acc, today, week, card_info)
+    data["whatif"] = whatif.deck_data(conn, every["history"])
+    data["export"] = export.tables(conn, every["history"], every["decks"])
     data["rank"] = rank_history(conn)
     data["forecast"] = forecast.forecast(conn, my_rank)
     data["statcard"] = statcard.card_data(data["views"], _shuffle_recs(conn), today)
@@ -406,6 +413,8 @@ document.querySelectorAll('.pill').forEach(b=>b.addEventListener('click',()=>{sc
 sessionStorage.setItem('scope',b.dataset.scope)}));
 document.querySelectorAll('.gtb').forEach(b=>b.addEventListener('click',()=>{gtype(b.dataset.gt);
 sessionStorage.setItem('gt',b.dataset.gt)}));
+// Pick up new games every minute, but never while something is being typed or picked.
+setInterval(()=>{const a=document.activeElement;if(!(a&&a.closest('input,select,textarea,.wi')))location.reload()},60000);
 gtype(sessionStorage.getItem('gt')||'all');show(sessionStorage.getItem('s')||'overview');scope(sessionStorage.getItem('scope')||'all');
 """
 
@@ -726,6 +735,7 @@ def render_html(data: dict) -> str:
                     ["Version", "Played", "W-L", "Win%", "Changes from the version before"],
                     [[f"v{x['version']}", f"{_day(x['first'])} - {_day(x['last'])}", _rec(x), _pct(x["winrate"]),
                       E(x["changes"] or ("first list" if x["version"] == 1 else "list unknown"))] for x in d["versions"]]) + "</div>")
+                deck_cards += [versions.compare_html(c, f"{v['label']}:{c['deck']}") for c in v["versions"] if c["deck"] == d["deck"]]
         deck_cards.append('<div class="card"><h2>Every matchup</h2>' + _table(
             ["My deck", "Opponent deck", "Matches", "W-L", "Win%", "Play", "Draw"],
             [[E(m["deck"]), E(m["opponent"]), str(m["matches"]), _rec(m), _pct(m["winrate"]), _rec(m["on_play"]),
@@ -737,6 +747,11 @@ def render_html(data: dict) -> str:
     cards = section("cards", "Card win rates", "How often you win when you draw each card, from your own games. "
                     "Lands are left out: you draw some in nearly every game.",
                     by_type(lambda v: cardstats.cards_html(v["cards"], _table)))
+    ins = section("insights", "Insights", "What stands out in your own matches, checked against luck.",
+                  by_type(lambda v: insights.body(v["insights"], _table)))
+    swap = section("whatif", "What-if", "Swap cards in a deck and see how its land, color and curve odds change.", whatif.body(data["whatif"]))
+    exp = section("export", "Export", "Take your numbers with you. The files are made on this PC.",
+                  export.csv_card(data["export"]) + by_type(lambda v: export.summary_card(v["summary"])))
     rk = data["rank"]
     rank_tbl = _table(["Day", "Started", "Ended", "W-L", "Win%"],
                       [[_day(d["day"]), E(d["start"]), E(d["end"]) + ("" if d["end_known"] else " *"), _rec(d),
@@ -814,10 +829,10 @@ def render_html(data: dict) -> str:
     built = data["built"].strftime("%b %d, %I:%M %p").replace(" 0", " ")
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="refresh" content="60"><title>Arena Stat Tracker</title><style>{CSS}{cardstats.CSS}{statcard.CSS}</style></head>
-<body><div class="wrap"><nav aria-label="Dashboard sections"><div class="brand">Arena Stat Tracker</div>{nav}
+<title>Arena Stat Tracker</title><style>{CSS}{cardstats.CSS}{statcard.CSS}{versions.CSS}{insights.CSS}{whatif.CSS}{export.CSS}</style></head>
+<body><script>{export.COPY_JS}</script><div class="wrap"><nav aria-label="Dashboard sections"><div class="brand">Arena Stat Tracker</div>{nav}
 <div class="foot">Private and free. Everything stays on this PC.<br>Updated {E(built)}.<br><br>{E(FAN_NOTICE)}</div></nav>
-<main>{bar}{overview}{meta_sec}{hist}{best}{decks}{cards}{rank}{luck}{lab}{guess}{allstats}{share}</main></div><script>{JS}{cardstats.JS}</script></body></html>
+<main>{bar}{overview}{ins}{meta_sec}{hist}{best}{decks}{cards}{swap}{rank}{luck}{lab}{guess}{allstats}{share}{exp}</main></div><script>{JS}{cardstats.JS}{versions.JS}{export.JS}</script></body></html>
 """
 
 
@@ -832,6 +847,7 @@ def write_dashboard(conn: sqlite3.Connection, path: Optional[str] = None) -> str
             r["highlights"] = found.get(replays.safe_id(r["match_id"]), {})
     if saved:
         replays.write_page()
+    whatif.write_cards(os.path.dirname(os.path.abspath(path)))
     text = render_html(data)
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     tmp = path + ".tmp"
