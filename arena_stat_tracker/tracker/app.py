@@ -1,7 +1,8 @@
 """Arena Stat Tracker: the app the Windows installer starts.
 
-A small window that checks your setup (Arena log found, Detailed Logs on), keeps the free log
-watcher running in the background while it's open, and opens your stats dashboard. No play
+One window with your stats, the app's buttons and its Settings (appwindow.py). While it's open it checks
+your setup (Arena log found, Detailed Logs on) and keeps the free log watcher running. Where Windows can't
+show the stats inside the app, a small window has the buttons and the stats open in the browser. No play
 advice and no Claude. The opponent deck guess is off unless you turn on its switch (see
 guesswin.py), and the Microsoft Store version leaves it out. Your games stay on
 this PC unless you turn on sharing for the shuffle study (off by default; see share.py). The app's other web requests are the Update meta
@@ -70,12 +71,15 @@ def check_setup() -> Setup:
     return Setup(log, found, detailed_logs_status(log) if found else None, games)
 
 
-def watcher_command(guess: bool = False) -> list[str]:
-    """This same program in watcher mode (works from source and from the installed .exe)."""
-    extra = ["--guess"] if guess else []
+def app_command(*args: str) -> list[str]:
+    """This same program with other arguments (works from source and from the installed .exe)."""
     if getattr(sys, "frozen", False):
-        return [sys.executable, "--watcher", *extra]
-    return [sys.executable, "-m", "arena_stat_tracker.tracker.app", "--watcher", *extra]
+        return [sys.executable, *args]
+    return [sys.executable, "-m", "arena_stat_tracker.tracker.app", *args]
+
+
+def watcher_command(guess: bool = False) -> list[str]:
+    return app_command("--watcher", *(["--guess"] if guess else []))
 
 
 def start_watcher(guess: bool = False) -> Optional[subprocess.Popen]:
@@ -144,6 +148,15 @@ def set_icon(root) -> None:
 
 
 def run_window(minimized: bool = False) -> int:
+    """The app's window (appwindow.py), or the small one where Windows can't show pages inside an app."""
+    from . import appwindow
+    if appwindow.available() and appwindow.run(minimized):
+        return 0
+    return small_window(minimized)
+
+
+def small_window(minimized: bool = False) -> int:
+    """Status and buttons only; the stats page opens in the browser."""
     import tkinter as tk
     root = tk.Tk()
     root.title("Arena Stat Tracker")
@@ -337,6 +350,29 @@ def run_window(minimized: bool = False) -> int:
     return 0
 
 
+def write_sharing_example() -> str:
+    """A file with exactly what sharing would send for the last games."""
+    import json
+    from ..shuffle.collect import load_records, records_path
+    sample = share.preview([r.to_dict() for r in load_records(records_path())])[-3:]
+    out = os.path.join(paths.data_dir(), "tracker", "sharing-preview.json")
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    with open(out, "w", encoding="utf-8") as fh:
+        json.dump(sample, fh, indent=1)
+    return out
+
+
+def guess_window() -> int:
+    """The deck guess in a program of its own, for the app's main window."""
+    import tkinter as tk
+    root = tk.Tk()
+    root.withdraw()
+    set_icon(root)
+    guesswin.open_window(root).protocol("WM_DELETE_WINDOW", root.destroy)
+    root.mainloop()
+    return 0
+
+
 def sharing_dialog(root, font, status, refresh) -> None:
     """Consent screen for the optional shuffle-study sharing."""
     import tkinter as tk
@@ -366,14 +402,7 @@ def sharing_dialog(root, font, status, refresh) -> None:
         open_file(PRIVACY_URL)
 
     def show_me():
-        from ..shuffle.collect import load_records, records_path
-        import json
-        sample = share.preview([r.to_dict() for r in load_records(records_path())])[-3:]
-        out = os.path.join(paths.data_dir(), "tracker", "sharing-preview.json")
-        os.makedirs(os.path.dirname(out), exist_ok=True)
-        with open(out, "w", encoding="utf-8") as fh:
-            json.dump(sample, fh, indent=1)
-        open_file(out)
+        open_file(write_sharing_example())
 
     def done(msg):
         status.config(text=msg)
@@ -515,6 +544,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         from ..logreader.cli import main as log_main
         guess = "--guess" in argv and guesswin.available()
         return log_main(["--offline", *(["--guess"] if guess else []), "watch", "--quiet"]) or 0
+    if "--guess-window" in argv:
+        return guess_window() if guesswin.available() else 0
     return run_window(minimized="--minimized" in argv)
 
 

@@ -126,7 +126,7 @@ document.querySelectorAll('.excsv').forEach(b=>b.addEventListener('click',()=>{
   const csv='\ufeff'+[t.cols,...t.rows].map(r=>keep.map(i=>cell(r[i])).join(',')).join('\r\n')+'\r\n';
   const a=document.createElement('a'),u=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
   a.href=u;a.download='arena-'+b.dataset.t+'.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);
-  $('exstatus').textContent='Saved to your Downloads folder as '+a.download+'. It opens in Excel or Google Sheets.'}));
+  $('exstatus').textContent=savedText(a.download)+' It opens in Excel or Google Sheets.'}));
 document.querySelectorAll('.sumcopy').forEach(b=>b.addEventListener('click',()=>copyText(b.closest('.card').querySelector('textarea').value)
   .then(ok=>{b.nextElementSibling.textContent=ok?'Copied.':'This browser would not copy it. Click in the text, then press Ctrl+A and Ctrl+C.'})));
 })();

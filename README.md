@@ -17,9 +17,9 @@ Bo3 and every other format are kept separate; opponent decks are named in Standa
   network traffic, and it never plays or clicks for you.
 - **Your games stay on your PC** unless you turn on sharing (below). Everything is saved
   under `%LOCALAPPDATA%\ArenaStatTracker` (or `ARENA_STATS_DATA_DIR`). There is no account and no telemetry.
-- **Optional sharing for the shuffle study, off by default.** The Sharing... button explains
+- **Optional sharing for the shuffle study, off by default.** A card in Settings explains
   what would be sent and shows an example before you decide. If you turn it on, each finished
-  game is sent without your Arena name, account id, opponent names, deck names or Arena's match
+  game, and the ones already saved, is sent without your Arena name, account id, opponent names, deck names or Arena's match
   ids: just the cards, hands, draws, result, queue, rank, turns and start time, grouped under a
   random id made for your install. Turn it off at any time, or "Turn off and delete" to ask for
   everything you sent to be deleted. Code: [arena_stat_tracker/tracker/share.py](arena_stat_tracker/tracker/share.py).
@@ -30,6 +30,8 @@ Bo3 and every other format are kept separate; opponent decks are named in Standa
   sends nothing about you).
 - **Replays** ask [Scryfall](https://scryfall.com) for card pictures when you open one. Only the
   cards' names and sets are sent.
+- **The app's window** uses Microsoft Edge WebView2, a part of Windows that sends Microsoft some diagnostic data about
+  itself, such as crash reports. The [privacy note](docs/privacy.md) has the details.
 - **Stream overlay**, off by default: a page for OBS with your own record, streak and rank. Nothing about the
   opponent, and no web requests.
 - No live play advice. The optional **Deck guess** switch (off by default) opens a small
@@ -59,9 +61,9 @@ The full source is here, and the Store package is built from it by the
 ## Use
 
 Start **Arena Stat Tracker**. It watches Arena's log while it runs (optionally from Windows
-startup) and rebuilds the dashboard after each game. Buttons: Open my stats, Read past games
-(imports what's still in Arena's logs), Update meta, Data folder, Sharing..., Stream overlay..., Deck guess
-(not in the Microsoft Store version)
+startup) and adds each game to your stats when it ends. Everything is in one window: your stats, and a Settings
+page with Read past games (imports what's still in Arena's logs), Update meta, deck styles, the stream overlay,
+sharing, the data folder and the live deck guess (not in the Microsoft Store version).
 
 ## Updates
 
@@ -70,7 +72,7 @@ The Microsoft Store updates the app. Your games and settings are kept.
 ## From source
 
 ```
-pip install -e .[dev]
+pip install -e .[dev,app]
 python -m pytest -q
 arena-tracker              # the app
 arena-dashboard --update   # build the dashboard page from your logs

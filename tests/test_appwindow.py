@@ -1,0 +1,66 @@
+"""The app's window: what its Settings page can ask for, and when the browser is used instead."""
+import re
+
+from arena_stat_tracker.tracker import app, appwindow, dashboard, guesswin, settings_page, share, stream, update
+
+
+def _api(tmp_path, monkeypatch):
+    monkeypatch.setenv("ARENA_STATS_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("ARENA_STATS_ARENA_LOG_DIR", str(tmp_path / "arena"))
+    return appwindow.Api()
+
+
+def test_settings_only_calls_what_the_app_offers():
+    """Every button on the page has a method behind it, and nothing private is reachable."""
+    page = settings_page.body() + settings_page.JS + dashboard.SETUP
+    asked = set(re.findall(r'data-do="?(\w+)', page)) | set(re.findall(r"(?:run|api)\('(\w+)'", page))
+    offered = {n for n in dir(appwindow.Api) if not n.startswith("_")}
+    assert asked <= offered and "state" in asked and "read_games" in asked
+
+
+def test_state_and_switches(tmp_path, monkeypatch):
+    api = _api(tmp_path, monkeypatch)
+    s = api.state()
+    assert s["log_found"] is False and s["games"] == 0 and s["watching"] is False and s["version"] == update.__version__
+    assert s["sharing"]["on"] is False and s["stream"]["on"] is False and s["guess"] is False
+    api.set_stream({"on": True, "layout": "card", "scope": "nonsense", "path": "C:\\x"})
+    now = stream.load_settings()
+    assert now["on"] is True and now["layout"] == "card" and now["scope"] == "session" and "path" not in now
+    monkeypatch.setattr(share, "share_from_history", lambda: 0)
+    assert api.set_sharing(True)["ok"] and share.load()["enabled"] is True
+    assert api.set_sharing(False)["ok"] and share.load()["enabled"] is False
+
+
+def test_jobs_say_what_went_wrong_and_run_one_at_a_time(tmp_path, monkeypatch):
+    api = _api(tmp_path, monkeypatch)
+
+    def no_meta():
+        raise app.MetaError("the deck website could not be read")
+    monkeypatch.setattr(app, "update_meta", no_meta)
+    assert api.update_meta() == {"ok": False, "text": "Meta not updated: the deck website could not be read."}
+    seen = []
+    assert api._run("Outer", lambda: seen.append(api._run("Inner", lambda: None, "")), "Done.")["ok"]
+    assert seen[0]["ok"] is False and "outer" in seen[0]["text"]
+    assert api.set_style("Some Deck", "nonsense")["ok"] is False
+    assert api.set_style("Some Deck", "combo")["ok"] is True
+
+
+def test_store_version_offers_no_deck_guess(tmp_path, monkeypatch):
+    api = _api(tmp_path, monkeypatch)
+    monkeypatch.setattr(update, "store_package", lambda: True)
+    monkeypatch.setattr(settings_page, "store_package", lambda: True)
+    assert "Deck guess" not in settings_page.body() and api.state()["guess"] is None
+    assert api.set_guess(True)["ok"] is False and not guesswin.guess_enabled()
+
+
+def test_small_window_when_the_page_cannot_be_shown(monkeypatch):
+    used = []
+    monkeypatch.setattr(app, "small_window", lambda minimized=False: used.append(minimized) or 0)
+    monkeypatch.setattr(appwindow, "available", lambda: False)
+    app.run_window(True)
+    monkeypatch.setattr(appwindow, "available", lambda: True)
+    monkeypatch.setattr(appwindow, "run", lambda minimized: False)      # the page never came up
+    app.run_window(False)
+    monkeypatch.setattr(appwindow, "run", lambda minimized: True)
+    app.run_window(False)
+    assert used == [True, False]
