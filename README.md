@@ -7,8 +7,9 @@ local database, and shows your stats in a dashboard page: record, rank by day, p
 each deck and every version of it, matchups, land luck (flood and screw against a fair
 shuffle), total damage done and taken, and how often you face each meta deck. You can also replay finished
 games move by move, save a replay as a video, and see your wildest games, how often you win when you draw each
-card, how far you are from Mythic, and a picture of your week to share. Standard Bo1, Bo3 and every other format are kept
-separate; opponent decks are named in Standard only.
+card, how far you are from Mythic, and a picture of your week to share. Compare two versions of a deck, see what stands
+out in your matches, try card swaps against exact land and color odds, and save your games as a spreadsheet. Standard Bo1,
+Bo3 and every other format are kept separate; opponent decks are named in Standard only.
 
 ## What it does and doesn't do
 

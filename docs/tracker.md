@@ -24,6 +24,9 @@ arena-history types           # record per game type (Standard Bo1, Standard Bo3
 arena-history decks --type "standard bo3"   # any view for one game type (bo1, historic, draft...)
 arena-history matchups --deck "Jeskai"   # your decks against each opponent deck
 arena-history cards --deck "Jeskai"   # how often you win when you draw each card
+arena-history versions --deck "Jeskai"   # the latest version of a deck against its most played other one
+arena-history insights        # what stands out in your matches, and what could be luck
+arena-history export --out D:\stats   # matches and games as CSV files (--names adds opponents' names)
 arena-history repeats         # the same opponent deck in back-to-back matches, against chance
 ```
 
@@ -101,6 +104,43 @@ games where you drew each card. It uses your own saved games only, so it works f
   top of a win rate list is mostly luck. A card is named as standing out only if it passes a check that allows
   for every card in the deck being tested at once.
 - Card names come from Arena's own card files. Code: `arena_stat_tracker/tracker/cardstats.py`.
+
+## Comparing deck versions
+
+On the **Decks** page, a deck with two or more versions gets a side-by-side card: pick any two and see the cards
+that changed and both records, overall, on the play and draw, and against each opponent deck.
+
+- **Chance by luck** is Fisher's exact test: how often two equally good versions end up at least that far apart.
+  It needs 5 matches with each version. Even a true 10-point gap takes about 400 matches with each to show reliably.
+- The page keeps a deck's 12 most played versions and always the latest. Code: `arena_stat_tracker/tracker/versions.py`.
+
+## Insights
+
+The **Insights** page splits your matches in two in several ways and says what stands out: each matchup against the rest of
+that deck's matches, each deck against your others, play against draw, the opponent's deck style, matches right
+after two losses in a row, the 6th match of a session and later, and 7-card hands kept with few or many lands.
+
+- A check needs 10 matches (or games) on each side. "Stands out" allows for every check made at once
+  (Benjamini-Hochberg at 5%); cards come from the Card win rates page's own test.
+- Up to three checks under 20% are listed as "could be luck", and every check is in a table. With few
+  matches, "nothing stands out" is the usual and correct answer. Code: `arena_stat_tracker/tracker/insights.py`.
+
+## What-if
+
+The **What-if** page takes a deck's latest list, lets you change copies or add any card Arena knows, and shows old and new odds:
+lands on time, too few or too many lands, drawing the changed cards, casting each spell on the turn it costs, and the curve.
+
+- Exact math in the browser, half on the play and half on the draw. It doesn't predict a win rate.
+- Only lands count as mana. A land that enters tapped or has a condition counts as ready, and one that fetches a basic
+  counts as every color. Best-of-one hand picking, mulligans and cost reductions aren't included. Legality isn't checked.
+- Names, costs and land colors come from Arena's card file; `tracker\whatif-cards.js` holds them for the page and is
+  rewritten when Arena updates. Changes are kept in the browser until the deck itself changes. Code: `arena_stat_tracker/tracker/whatif.py`.
+
+## Export
+
+The **Export** page saves all matches or games as a CSV file for Excel or Google Sheets, and has a text summary (records,
+matchups, deck lists, insights) to paste into an AI chatbot. The tracker sends nothing itself. Opponents' names are only in the
+CSV if you tick the box, and never in the summary. Code: `arena_stat_tracker/tracker/export.py`.
 
 ## Highlights
 

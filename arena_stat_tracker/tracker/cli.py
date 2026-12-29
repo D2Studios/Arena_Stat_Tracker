@@ -28,12 +28,15 @@ def _card_names():
 
 def main(argv: Optional[list[str]] = None) -> int:
     ap = argparse.ArgumentParser(prog="arena-history", description=__doc__.splitlines()[0])
-    ap.add_argument("view", nargs="?", default="matches", choices=["matches", "decks", "rank", "matchups", "repeats", "types", "cards"],
+    ap.add_argument("view", nargs="?", default="matches", choices=["matches", "decks", "rank", "matchups", "repeats", "types", "cards", "versions", "insights", "export"],
                     help="matches (default): match list; decks: record per deck and deck version; "
                          "rank: rank by day and a forecast to Mythic; matchups: your decks against each opponent deck; "
                          "repeats: the same opponent deck in back-to-back matches; "
                          "types: record per game type (Standard Bo1, Standard Bo3, Historic Bo1...); "
-                         "cards: how often you win when you draw each card")
+                         "cards: how often you win when you draw each card; "
+                         "versions: a deck's latest version against its most played other one; "
+                         "insights: what stands out in your matches; "
+                         "export: save your matches and games as spreadsheet (CSV) files")
     ap.add_argument("--update", action="store_true",
                     help="read new games from your Arena logs (and archived logs) first")
     ap.add_argument("--last", type=int, default=25, help="how many matches to show (default 25)")
@@ -43,6 +46,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     ap.add_argument("--ranked", action="store_true", help="only ranked matches")
     ap.add_argument("--type", metavar="TYPE", help='only one game type, e.g. "standard bo3", bo1, historic, "quick draft"')
     ap.add_argument("--json", action="store_true", help="print the matches as JSON")
+    ap.add_argument("--out", metavar="FOLDER", default=".", help="where export saves its files (default: this folder)")
+    ap.add_argument("--names", action="store_true", help="include opponents' names in export")
     ap.add_argument("--db", help=f"database file (default {db.db_path()})")
     args = ap.parse_args(argv)
     if sys.platform == "win32":
@@ -78,6 +83,30 @@ def main(argv: Optional[list[str]] = None) -> int:
             rows = match_rows(conn, deck=args.deck, ranked_only=args.ranked, game_type=args.type)
             res = cardstats.card_stats(_shuffle_recs(conn, {r["match_id"] for r in rows}), cardstats.card_info())
             text = cardstats.render_cards(res, stats._table)
+        elif args.view == "versions":
+            from . import versions
+            res = versions.deck_versions(conn, _card_names(), args.type, args.ranked)
+            res = [d for d in res if not args.deck or args.deck.lower() in d["deck"].lower()]
+            text = versions.render(res, stats._table)
+        elif args.view == "insights":
+            from . import cardstats, insights
+            from .dashboard import _shuffle_recs
+            rows = match_rows(conn, deck=args.deck, ranked_only=args.ranked, game_type=args.type)
+            recs = _shuffle_recs(conn, {r["match_id"] for r in rows})
+            res = insights.insights(rows, recs, cardstats.card_stats(recs, cardstats.card_info()), stats.style_overrides())
+            text = insights.render(res, stats._table)
+        elif args.view == "export":
+            import os
+            from . import export
+            rows = match_rows(conn, deck=args.deck, ranked_only=args.ranked, game_type=args.type)
+            res = export.tables(conn, rows, stats.deck_stats(conn))
+            os.makedirs(args.out, exist_ok=True)
+            paths = []
+            for kind, t in res.items():
+                paths.append(os.path.join(args.out, f"arena-{kind}.csv"))
+                with open(paths[-1], "w", encoding="utf-8-sig", newline="") as fh:
+                    fh.write(export.to_csv(t, args.names))
+            text = "Saved " + " and ".join(paths)
         elif args.view == "types":
             res = stats.type_stats(match_rows(conn, deck=args.deck, ranked_only=args.ranked, game_type=args.type))
             text = stats.render_types(res)

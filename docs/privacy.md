@@ -13,6 +13,10 @@ The **Stat card** is a picture made on your PC. It is only shared if you post it
 names or decks. **Save video** works the same way: the opponent's name is left out unless you tick the box, though their
 cards are part of the replay. The **Stream overlay** is off until you turn it on, and shows only your own record, streak and rank.
 
+The **Export** page saves files and copies text on your PC, and sends nothing. Opponents' names are left out of the files
+unless you tick the box, and the summary for a chatbot has no player names. If you paste it into a chatbot, that company's privacy
+terms apply to it.
+
 ## What the app connects to
 
 | When | Where | What is sent |

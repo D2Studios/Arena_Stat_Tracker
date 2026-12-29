@@ -269,6 +269,26 @@ class CardDB:
         self._text_cache[grp_id] = text
         return text
 
+    def playable(self) -> list[Card]:
+        """Every card in Arena's database once by name (front faces, no tokens), or [] without one."""
+        if self._conn is None:
+            return []
+        titles: dict[int, tuple[int, str]] = {}
+        for title, formatted, loc in self._conn.execute(
+                "SELECT c.TitleId, l.Formatted, l.Loc FROM (SELECT DISTINCT TitleId FROM Cards WHERE IsToken = 0) c "
+                "JOIN Localizations_enUS l ON l.LocId = c.TitleId"):
+            order = {0: 0, 2: 1}.get(formatted, 2)          # plain text first, as in _loc
+            if loc and (title not in titles or order < titles[title][0]):
+                titles[title] = (order, re.sub(r"<[^>]+>", "", loc).strip())
+        out: dict[str, Card] = {}
+        for grp, title, mana, types, subtypes in self._conn.execute(
+                "SELECT GrpId, TitleId, OldSchoolManaText, Types, Subtypes FROM Cards WHERE IsToken = 0 ORDER BY GrpId"):
+            name = titles.get(title, (0, ""))[1]
+            if name and name not in out:
+                out[name] = Card(grp, name, arena_mana_to_braces(mana or ""), self._enum_list("CardType", types),
+                                 self._enum_list("SubType", subtypes))
+        return list(out.values())
+
     def name(self, grp_id: Optional[int]) -> str:
         card = self.get(grp_id)
         return card.name if card else f"#{grp_id}"
