@@ -11,7 +11,8 @@ dependencies = []
 
 [project.optional-dependencies]
 dev = ["pytest"]
-app = ["pywebview>=6.2,<7; sys_platform == 'win32'"]
+app = ["pywebview>=6.2,<7; sys_platform == 'win32'", "winrt-Windows.ApplicationModel>=4,<5; sys_platform == 'win32'",
+       "winrt-Windows.ApplicationModel.Activation>=4,<5; sys_platform == 'win32'"]
 
 [project.scripts]
 arena-tracker = "arena_stat_tracker.tracker.app:main"

@@ -380,6 +380,7 @@ main:has(>.filters[hidden]){padding-top:24px}
 #fnote{flex-basis:100%}#fnote:empty{display:none}
 .link{all:unset;cursor:pointer;color:#7fb0ff}.link:hover{color:#a9c9ff}.link:focus-visible{outline:2px solid #7fb0ff}
 .pager{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.pager .btn,.morebtn{font:inherit;cursor:pointer}.pager .btn:disabled{opacity:.4;cursor:default}
+#matchfind{background:#0d121b;color:#e6ebf2;border:1px solid #2d3a50;border-radius:8px;padding:9px 12px;font:inherit;max-width:380px}#matchfind:focus-visible{outline:2px solid #7fb0ff}
 .morebtn{align-self:flex-start}
 .why{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px 24px}.why h3{margin:0 0 4px;font-size:14px;color:#fff}
 .steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px}
@@ -430,9 +431,11 @@ document.querySelector('.filters').classList.toggle('off',id==='settings'||id===
 document.getElementById('fnote').textContent=T&&P?"These buttons don't change this page.":P?"The time buttons don't change this page.":'';};
 const now={gt:'all',scope:'all'};let page=+sessionStorage.getItem('page')||0;
 // The match list is one table, filtered here and shown a page at a time.
-const PER=25,list=document.getElementById('matchlist');
+const PER=25,list=document.getElementById('matchlist'),find=document.getElementById('matchfind');
 const matches=()=>{if(!list)return;const rows=[...list.querySelectorAll('tbody tr')];
-const hit=rows.filter(r=>(now.gt==='all'||r.dataset.type===now.gt)&&(now.scope==='all'||r.dataset[now.scope]==='1'));
+const words=find.value.toLowerCase().split(' ').filter(Boolean),has=r=>{r.t=r.t||r.textContent.toLowerCase();return words.every(w=>r.t.includes(w))};
+const hit=rows.filter(r=>(now.gt==='all'||r.dataset.type===now.gt)&&(now.scope==='all'||r.dataset[now.scope]==='1')&&has(r));
+list.querySelector('.none').textContent=words.length?'No match has that. Try part of a deck name, or pick All time or another game type above.':'No matches of this kind yet. Pick All time or another game type above.';
 const last=Math.max(0,Math.ceil(hit.length/PER)-1);page=Math.max(0,Math.min(page,last));
 const on=new Set(hit.slice(page*PER,page*PER+PER));rows.forEach(r=>r.hidden=!on.has(r));
 list.querySelector('h2').textContent=hit.length===1?'1 match':hit.length.toLocaleString()+' matches';
@@ -440,7 +443,8 @@ list.querySelector('.matches').hidden=!hit.length;list.querySelector('.none').hi
 const pg=list.querySelector('.pager');pg.hidden=!last;pg.querySelector('span').textContent=(page*PER+1)+' to '+Math.min(hit.length,(page+1)*PER)+' of '+hit.length;
 pg.querySelector('.newer').disabled=!page;pg.querySelector('.older').disabled=page===last;};
 const turn=(by)=>{page+=by;matches();sessionStorage.setItem('page',page);list.scrollIntoView();};
-if(list){list.querySelector('.newer').addEventListener('click',()=>turn(-1));list.querySelector('.older').addEventListener('click',()=>turn(1));}
+if(list){find.value=sessionStorage.getItem('find')||'';find.addEventListener('input',()=>{page=0;sessionStorage.setItem('page',0);sessionStorage.setItem('find',find.value);matches()});
+list.querySelector('.newer').addEventListener('click',()=>turn(-1));list.querySelector('.older').addEventListener('click',()=>turn(1));}
 const gtype=(id)=>{if(![...document.querySelectorAll('.gtb')].some(b=>b.dataset.gt===id))id='all';
 document.querySelectorAll('.gt').forEach(s=>s.hidden=s.dataset.gt!==id);
 document.querySelectorAll('.gtb').forEach(b=>b.setAttribute('aria-pressed',b.dataset.gt===id));now.gt=id;matches();};
@@ -509,8 +513,10 @@ def _match_list(rows: list[dict], week: set) -> str:
     """Every match, once: the page's buttons filter it and show 25 at a time."""
     attrs = [f'data-type="{E(r["type_key"])}" data-week="{int(r["match_id"] in week)}" data-ranked="{int(bool(r["ranked"]))}"'
              for r in rows]
-    return (f'<div class="card" id="matchlist"><h2>{len(rows)} matches</h2>{_match_table(rows, attrs)}'
-            '<div class="none muted" hidden>No matches of this kind yet. Pick All time or another game type above.</div>'
+    return (f'<div class="card" id="matchlist"><h2>{len(rows)} matches</h2>'
+            '<input type="search" id="matchfind" placeholder="Find a deck, opponent deck or date" aria-label="Find a match">'
+            f'{_match_table(rows, attrs)}'
+            '<div class="none muted" hidden></div>'
             '<div class="pager"><button class="btn newer">Newer</button><button class="btn older">Older</button><span class="muted"></span></div></div>')
 
 
@@ -774,7 +780,7 @@ def _welcome() -> str:
 
 # Without these a new user never gets any stats, so they stay until the first match.
 SETUP = ('<div class="card"><h2>To get started</h2><ol class="steps"><li>In Arena, open Options (the gear), then Account, and tick '
-         '<b>Detailed Logs (Plugin Support)</b>. Then restart Arena.</li><li>Keep the Arena Stat Tracker window open and play a match.</li>'
+         '<b>Detailed Logs (Plugin Support)</b>. Then restart Arena.</li><li>Keep Arena Stat Tracker running and play a match.</li>'
          '<li>Your stats show up here a little after it ends. Already played today? <span class="inweb">Press <b>Read past games</b> in the tracker window.</span>'
          '<button class="btn morebtn inapp" data-do="read_games">Read past games</button></li></ol></div>')
 

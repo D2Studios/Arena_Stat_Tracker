@@ -233,12 +233,14 @@ This week / Ranked only, and by game type), Match history, Decks (versions and e
 Meta (MTGGoldfish meta share next to how often you faced each deck and your record), Deck guesser (called by their turn 2).
 All stats has the rest: hands, mulligans, play and draw, and your record by hour and by day.
 
+- Closing the window leaves the app running behind an icon by the clock, so games are still saved. Right-click the icon (or use Settings) to
+  quit. Settings can turn that off, and has a **Start with Windows** switch in the installed app.
 - The app shows these pages in its own window, with a **Settings** page for its buttons and switches: Read past games, Update meta, deck
   styles, sharing and the data folder. The stream overlay has its own page with an on/off switch, under Share. On a PC without Microsoft's WebView2 (part of Windows 11 and nearly every
   Windows 10), a small window has the buttons and the pages open in the browser. A source install needs `pip install -e .[app]` for the one window.
 - The menu is grouped (Games, Decks, Analysis, Share) and stays in place, and so do the time and game type buttons.
   Buttons that can't change a page are greyed out there. Deck versions, their comparison and the forecast are always all time.
-- Match history shows 25 matches at a time. Other long tables have a "Show all" button.
+- Match history shows 25 matches at a time, with a box to find a deck, an opponent's deck or a date. Other long tables have a "Show all" button.
 - Overview shows a short welcome the first time the page is opened, once per browser. The setup steps stay until the first match. Empty pages say what will fill them.
 - **Deck styles** in the app's Settings corrects a wrong style guess for an opponent deck (saved in `tracker\deck_styles.json`).
 Once the page exists, the watcher rebuilds it after each game, and the page reloads itself

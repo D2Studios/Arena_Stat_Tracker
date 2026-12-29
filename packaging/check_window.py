@@ -84,6 +84,9 @@ def click_through(api) -> None:
         page.wait_for_function("document.getElementById('appsay').textContent.startsWith('Past games read')", timeout=60_000)
         assert page.is_visible("#settings"), "the page moved after Read past games"
         page.click("nav [data-s=history]")
+        page.fill("#matchfind", "nothing has this")
+        assert not page.is_visible("#matchlist .matches")
+        page.fill("#matchfind", "")
         page.click("#matchlist a")
         page.wait_for_selector("#play:visible")
         print("replay:", page.inner_text("#title"), "| can encode video:",
@@ -109,7 +112,7 @@ def click_through(api) -> None:
 PLACE, MOVED = [60, 40, 1000, 700], [90, 70, 1090, 740]
 
 
-def check_place_and_second_start(hwnd: int) -> None:
+def check_place_and_second_start(api, hwnd: int) -> None:
     """It opened where window.json said, and starting the app again brings this window up instead of a second one."""
     import ctypes
     user32 = winstate._user32()
@@ -129,6 +132,14 @@ def check_place_and_second_start(hwnd: int) -> None:
     ctypes.windll.user32.SetWindowPos(ctypes.c_void_p(hwnd), None, left, top, right - left, bottom - top, 0x14)
     time.sleep(1)
     print("place kept, second start answered")
+    # Closing it leaves the app running behind its icon, and a new start brings it back.
+    ctypes.windll.user32.PostMessageW(ctypes.c_void_p(hwnd), 0x0010, 0, 0)          # WM_CLOSE
+    time.sleep(1)
+    assert not ctypes.windll.user32.IsWindowVisible(ctypes.c_void_p(hwnd)), "closing didn't hide the window"
+    assert appwindow._running(api._watcher), "closing stopped the tracking"
+    subprocess.run([sys.executable, "-m", app.__name__], cwd=HERE, timeout=30, check=True)
+    assert ctypes.windll.user32.IsWindowVisible(ctypes.c_void_p(hwnd)), "it didn't come back from the icon"
+    print("kept tracking while closed")
 
 
 def report_downloads() -> None:
@@ -152,7 +163,7 @@ def started(api) -> None:
     def go() -> None:
         try:
             click_through(api)
-            check_place_and_second_start(window_handle())
+            check_place_and_second_start(api, window_handle())
         except Exception:
             problems.append(traceback.format_exc())
         finally:

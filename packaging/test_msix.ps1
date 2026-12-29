@@ -27,6 +27,7 @@ New-Item -ItemType Directory "$regular\tracker" -Force | Out-Null
 Set-Content "$regular\tracker\deck_styles.json" '{"Test deck": "control"}'
 $before = @(Get-ChildItem $regular -Recurse -File).Count
 
+$asked = 0
 Add-AppxPackage $copy
 $pkg = Get-AppxPackage $name
 if (-not $pkg) { throw "the package didn't install" }
@@ -48,6 +49,21 @@ if ($running.Count -lt 2) { throw "expected the window and its watcher to be run
 if (-not (Test-Path $page)) { throw "other programs can't see the stats page at $page" }
 if (-not (Test-Path "$data\tracker\deck_styles.json")) { throw "the regular version's stats weren't copied" }
 if (@(Get-ChildItem $regular -Recurse -File).Count -ne $before) { throw "the regular version's folder changed" }
+# "Start with Windows" in Settings, as the installed package.
+foreach ($want in "state", "on", "off") {
+    Invoke-CommandInDesktopPackage -PackageFamilyName $pkg.PackageFamilyName -AppId ArenaStatTracker `
+        -Command "$($pkg.InstallLocation)\ArenaStatTracker\ArenaStatTracker.exe" -Args "--startup $want"
+    $expect = if ($want -eq "on") { "on" } else { "off" }
+    $said = @()
+    for ($i = 0; $i -lt 20; $i++) {
+        $said = @(Select-String -Path "$data\tracker.log" -Pattern "^startup is (\w*)" | ForEach-Object { $_.Matches[0].Groups[1].Value })
+        if ($said.Count -gt $asked) { break }
+        Start-Sleep 1
+    }
+    if ($said.Count -le $asked -or $said[-1] -ne $expect) { Get-Content "$data\tracker.log"; throw "startup switch: asked $want, got '$($said -join ', ')'" }
+    $asked = $said.Count
+}
+$running = @(Get-Process ArenaStatTracker -ErrorAction SilentlyContinue)
 $running | Stop-Process -Force
 Start-Sleep 2
 Remove-AppxPackage $pkg.PackageFullName

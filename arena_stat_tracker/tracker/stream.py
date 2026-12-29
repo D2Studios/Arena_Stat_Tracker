@@ -49,6 +49,12 @@ def _app_settings() -> dict:
         return {}
 
 
+def save_app(**changes) -> None:
+    """Change the app's switches in app.json and keep the rest."""
+    os.makedirs(os.path.dirname(settings_path()), exist_ok=True)
+    _replace(settings_path(), json.dumps({**_app_settings(), **changes}, indent=1))
+
+
 def load_settings() -> dict:
     saved = _app_settings().get("stream")
     s = {**DEFAULTS, **(saved if isinstance(saved, dict) else {})}
