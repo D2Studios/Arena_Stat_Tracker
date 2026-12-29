@@ -109,6 +109,7 @@ def click_through(api) -> None:
         problems.append("Data folder didn't open anything")
 
 
+finished: list[bool] = []
 PLACE, MOVED = [60, 40, 1000, 700], [90, 70, 1090, 740]
 
 
@@ -133,7 +134,8 @@ def check_place_and_second_start(api, hwnd: int) -> None:
     time.sleep(1)
     print("place kept, second start answered")
     # Closing it leaves the app running behind its icon, and a new start brings it back.
-    ctypes.windll.user32.PostMessageW(ctypes.c_void_p(hwnd), 0x0010, 0, 0)          # WM_CLOSE
+    # The X sends SC_CLOSE. A bare WM_CLOSE counts as Task Manager ending the app, which really closes it.
+    ctypes.windll.user32.PostMessageW(ctypes.c_void_p(hwnd), 0x0112, 0xF060, 0)
     time.sleep(1)
     assert not ctypes.windll.user32.IsWindowVisible(ctypes.c_void_p(hwnd)), "closing didn't hide the window"
     assert appwindow._running(api._watcher), "closing stopped the tracking"
@@ -164,6 +166,7 @@ def started(api) -> None:
         try:
             click_through(api)
             check_place_and_second_start(api, window_handle())
+            finished.append(True)
         except Exception:
             problems.append(traceback.format_exc())
         finally:
@@ -192,6 +195,8 @@ def main() -> int:
     print(f"window closed after {time.monotonic() - begun:.0f} s")
     if (winstate.load_place() or {}).get("rect") != MOVED and not problems:
         problems.append(f"closed at {MOVED}, but remembered {winstate.load_place()}")
+    if not finished and not problems:
+        problems.append("the window closed before every check had run")
     for p in problems:
         print("PROBLEM:", p)
     shutil.rmtree(folder, ignore_errors=True)
