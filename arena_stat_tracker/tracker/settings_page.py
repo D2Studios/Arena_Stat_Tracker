@@ -19,6 +19,7 @@ E = html.escape
 CSS = """
 html:not(.app) .inapp,html.app .inweb{display:none!important}
 .navfoot{position:sticky;bottom:-18px;margin:auto -14px -18px;padding:10px 14px 14px;background:#0d121b;border-top:1px solid #1e2736}
+.navfoot button{width:100%;box-sizing:border-box}
 .navstate{padding:8px 14px 0;font-size:12px;color:#8d98aa}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#8d98aa;margin-right:7px}.dot.on{background:#5fd39a}.dot.off{background:#ff8a7a}
 .alert{border-color:#ff8a7a}
@@ -30,7 +31,7 @@ html:not(.app) .inapp,html.app .inweb{display:none!important}
 .consent{white-space:pre-line}
 #appsay{position:fixed;right:24px;bottom:24px;z-index:9;max-width:440px;background:#1d2a3f;border:1px solid #2d3a50;border-radius:10px;padding:12px 16px;color:#fff}
 #appsay:empty{display:none}
-@media (max-width:820px){.navfoot{position:static;margin:0;padding:0;border:0;display:flex;align-items:center}.navstate{padding:0 14px}}
+@media (max-width:820px){.navfoot{position:static;margin:0;padding:0;border:0;display:flex;align-items:center}.navfoot button{width:auto}.navstate{padding:0 14px}}
 """
 
 # Stays at the bottom of the menu, however short the window is.
