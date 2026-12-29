@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from .. import paths
-from . import PRIVACY_URL, guesswin, share, stream, update, winstate
+from . import PRIVACY_URL, guesswin, share, startup, stream, update, winstate
 
 TITLE = "Arena Stat Tracker"
 SIZE, MIN_SIZE = (1240, 860), (760, 480)
@@ -87,6 +87,7 @@ class Api:
         self._ready = threading.Event()
         self._closed = threading.Event()
         self._close: Callable[[], None] = lambda: None
+        self._tray = None           # tray.Tray once the window is up
 
     # ---------------- what Settings shows ----------------
     def state(self) -> dict:
@@ -103,6 +104,7 @@ class Api:
             "stream": {**overlay, "path": stream.page_path(), "how": stream.HOW_TO.format(w=w, h=h)},
             "guess": guesswin.guess_enabled() if guesswin.available() else None,
             "styles": self._styles(), "meta_days": _meta_days(),
+            "keep": keep_tracking(), "startup": startup.state(),
         }
 
     def _styles(self) -> list[dict]:
@@ -220,6 +222,25 @@ class Api:
         self._show_guess(bool(on))
         return {"ok": True, "text": ""}
 
+    def set_keep(self, on: bool) -> dict:
+        stream.save_app(keep_tracking=bool(on))
+        if self._tray:
+            self._tray.refresh()
+        return {"ok": True, "text": ""}
+
+    def set_startup(self, on: bool) -> dict:
+        try:
+            now = startup.set_on(bool(on))
+        except Exception as exc:
+            return {"ok": False, "text": f"Windows didn't allow that ({type(exc).__name__})."}
+        if on and now == "blocked":
+            return {"ok": False, "text": "Windows has this turned off. Turn on Arena Stat Tracker in Windows Settings > Apps > Startup."}
+        return {"ok": True, "text": ""}
+
+    def quit(self) -> dict:
+        threading.Thread(target=self._close, daemon=True).start()
+        return {"ok": True, "text": ""}
+
     def show_guess(self) -> dict:
         if guesswin.guess_enabled():
             self._show_guess(True)
@@ -276,6 +297,19 @@ class Api:
         self._closed.set()
         _stop(self._watcher)
         _stop(self._guess)
+
+
+def keep_tracking() -> bool:
+    """Closing the window leaves the app running behind an icon by the clock, unless that's turned off."""
+    return bool(stream._app_settings().get("keep_tracking", True))
+
+
+def _first_close() -> bool:
+    """True once: the first close says where the app went."""
+    if stream._app_settings().get("told_about_icon"):
+        return False
+    stream.save_app(told_about_icon=True)
+    return True
 
 
 def _meta_days() -> Optional[int]:
@@ -335,6 +369,7 @@ def run(minimized: bool = False, copy: Optional[winstate.OneCopy] = None, wait_s
     ``started`` is called with the Api once the window runs (for the build machine's check)."""
     import webview
 
+    from . import tray
     from .app import build_dashboard
     from .dashboard import dashboard_path
     # The welcome is for new users: not for a PC that already had the stats page before this window.
@@ -347,7 +382,6 @@ def run(minimized: bool = False, copy: Optional[winstate.OneCopy] = None, wait_s
     window = webview.create_window(TITLE, Path(path).absolute().as_uri() + ("?known" if known else ""), js_api=api,
                                    width=SIZE[0], height=window_height(), min_size=MIN_SIZE, minimized=minimized,
                                    background_color="#0D121B", text_select=True)
-    api._close = window.destroy
     failed: list[bool] = []
     broken = threading.Event()
 
@@ -361,12 +395,16 @@ def run(minimized: bool = False, copy: Optional[winstate.OneCopy] = None, wait_s
         if not api._ready.is_set() and not api._closed.is_set():
             print("window: the stats page didn't come up, so the browser is used instead")
             failed.append(True)
-            window.destroy()
+            api._close()
+        elif minimized and keep_tracking() and not api._closed.is_set():
+            api._tray.hide()            # started with Windows: only the icon by the clock
     hwnd = [0]
 
     def place(*_) -> None:
         hwnd[0] = window.native.Handle.ToInt64()
         winstate.restore_place(hwnd[0])
+        api._tray = tray.Tray(window.native, keep_tracking, window.destroy, _first_close)
+        api._close = api._tray.quit
 
     def shown(*_) -> None:
         if not minimized and (winstate.load_place() or {}).get("maximized"):
@@ -380,7 +418,7 @@ def run(minimized: bool = False, copy: Optional[winstate.OneCopy] = None, wait_s
     def answer_other_starts() -> None:
         while not api._closed.is_set():
             if copy.asked(500):
-                winstate.bring_up(hwnd[0])
+                api._tray.open()
     window.events.before_show += place
     window.events.shown += shown
     window.events.closing += lambda *_: _quiet(lambda: winstate.save_place(hwnd[0]))()

@@ -149,7 +149,8 @@ def set_icon(root) -> None:
 
 def run_window(minimized: bool = False) -> int:
     """The app's window (appwindow.py), or the small one where Windows can't show pages inside an app."""
-    from . import appwindow, winstate
+    from . import appwindow, startup, winstate
+    minimized = minimized or startup.started_by_windows()
     copy = winstate.claim(quiet=minimized)
     if copy is None:
         return 0            # it's already open, and has come to the front
@@ -556,6 +557,11 @@ def main(argv: Optional[list[str]] = None) -> int:
         from ..logreader.cli import main as log_main
         guess = "--guess" in argv and guesswin.available()
         return log_main(["--offline", *(["--guess"] if guess else []), "watch", "--quiet"]) or 0
+    if "--startup" in argv:             # "on", "off" or nothing: the switch in Settings, for the build machine's check
+        from . import startup
+        want = argv[-1]
+        print("startup is", startup.set_on(want == "on") if want in ("on", "off") else startup.state())
+        return 0
     if "--guess-window" in argv:
         return guess_window() if guesswin.available() else 0
     return run_window(minimized="--minimized" in argv)

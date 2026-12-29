@@ -64,9 +64,14 @@ def body() -> str:
         f'<dt>Version</dt><dd><span id="s-version"></span> {E(updates)}</dd></dl>'
         f'<div class="setrow" id="s-update" hidden>{_button("Update now", "data-do=install_update", True)}<span class="sub"></span></div></div>',
 
-        '<div class="card"><h2>Games and meta</h2><div class="sub">New games are saved by themselves while this window is open. Read past games adds the ones '
+        '<div class="card"><h2>Games and meta</h2><div class="sub">New games are saved by themselves while the app is running. Read past games adds the ones '
         'still in Arena\'s logs. Update meta downloads the current Standard decks from a public deck website.</div>'
         f'<div class="setrow">{_button("Read past games", "data-do=read_games", True)}{_button("Update meta", "data-do=update_meta")}</div></div>',
+
+        '<div class="card"><h2>Starting and closing</h2>'
+        '<div class="setrow"><label><input type="checkbox" id="s-keep"> Keep saving games when I close the window. The app moves to an icon by the clock.</label></div>'
+        '<div class="setrow" id="s-startrow"><label><input type="checkbox" id="s-start"> Start with Windows</label></div>'
+        f'<div class="setrow">{_button("Quit the app", "id=s-quit")}</div></div>',
 
         '<div class="card"><h2>Deck styles</h2><div class="sub">Match history shows your win rate against each style of deck. The style is guessed from the deck\'s '
         'name. If a guess is wrong, pick the deck and the right style.</div>'
@@ -94,7 +99,7 @@ def body() -> str:
 def stream_body() -> str:
     """The Stream overlay page: the switch, what it shows, then how to add it to OBS."""
     return ('<div class="card"><div class="setrow">' + _button("Turn on", "id=s-stream", True) + '<span id="s-streamstate" class="sub" role="status"></span></div>'
-            '<div class="sub">Only your own results are shown, never the opponent. Keep this window open while you stream.</div></div>'
+            '<div class="sub">Only your own results are shown, never the opponent. Keep the app running while you stream.</div></div>'
             '<div class="card"><h2>What it shows</h2>'
             f'<div class="setrow"><label>Record <select id="s-scope">{_options(SCOPES)}</select></label><label>Shape <select id="s-layout">{_options(LAYOUTS)}</select></label>'
             '<label><input type="checkbox" id="s-ranked"> Count ranked matches only</label></div>'
@@ -124,7 +129,7 @@ const style=()=>{const d=S.styles.find(x=>x.deck===$('s-deck').value);if(!d)retu
 const draw=()=>{
   put('s-log',S.log_found?'Found':'Not found yet. Start Arena once and it shows up here. '+S.log_path,S.log_found?'green':'red');
   put('s-detailed',S.detailed?'On':S.detailed===false?'Off. '+S.arena_help:"Can't tell yet. "+S.arena_help,S.detailed?'green':S.detailed===false?'red':'');
-  put('s-watch',S.watching?'Yes, new games are saved as they end':'No. Close this window and open it again.',S.watching?'green':'red');
+  put('s-watch',S.watching?'Yes, new games are saved as they end':'No. Quit the app below and open it again.',S.watching?'green':'red');
   put('s-games',S.games.toLocaleString());put('s-version',S.version+'.');
   $('watchdot').className='dot '+(S.watching?'on':'off');$('watchtext').textContent=S.watching?'Watching Arena':'Not watching Arena';
   const bad=!S.log_found?['Arena\'s log wasn\'t found','Start Arena once on this PC. Your games can\'t be saved until then.']:
@@ -138,6 +143,7 @@ const draw=()=>{
   const deck=$('s-deck'),was=deck.value,names=S.styles.map(d=>d.deck);
   if([...deck.options].map(o=>o.value).join('\n')!==names.join('\n')){deck.textContent='';names.forEach(n=>deck.add(new Option(n,n)));if(names.includes(was))deck.value=was}
   $('s-styles').hidden=!names.length;$('s-nodecks').hidden=!!names.length;style();
+  $('s-keep').checked=S.keep;$('s-startrow').hidden=!S.startup;$('s-start').checked=S.startup==='on';
   const v=S.stream;$('s-stream').textContent=v.on?'Turn off':'Turn on';$('s-stream').classList.toggle('main',!v.on);
   put('s-streamstate',v.on?'The overlay is on.':'The overlay is off.','sub');$('streamon').hidden=!v.on;pick('s-scope',v.scope);pick('s-layout',v.layout);$('s-ranked').checked=v.ranked_only;
   $('s-how').textContent=v.how;$('s-path').value=v.path;$('s-preview').disabled=!v.on;
@@ -158,6 +164,9 @@ document.querySelectorAll('[data-do]').forEach(b=>b.addEventListener('click',asy
   if(job){window.appBusy=false;same.forEach(x=>x.disabled=false);
     if(ok&&name!=='install_update'){try{sessionStorage.setItem('appsay',say.textContent)}catch(e){}location.reload()}}
 }));
+$('s-keep').addEventListener('change',e=>run('set_keep',[e.target.checked],''));
+$('s-start').addEventListener('change',e=>run('set_startup',[e.target.checked],''));
+$('s-quit').addEventListener('click',()=>api('quit'));
 $('metalater').addEventListener('click',()=>{localStorage.setItem('metaLater',Date.now());draw()});
 $('s-deck').addEventListener('change',style);
 $('s-style').addEventListener('change',async()=>{if(await run('set_style',[$('s-deck').value,$('s-style').value],'Saving...'))stale=true});

@@ -47,6 +47,10 @@ Name: "{group}\Arena Stat Tracker"; Filename: "{app}\ArenaStatTracker.exe"
 Name: "{userdesktop}\Arena Stat Tracker"; Filename: "{app}\ArenaStatTracker.exe"; Tasks: desktopicon
 Name: "{userstartup}\Arena Stat Tracker"; Filename: "{app}\ArenaStatTracker.exe"; Parameters: "--minimized"; Tasks: startup
 
+[Registry]
+; "Start with Windows" in the app's Settings writes this; an uninstall takes it away.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "Arena Stat Tracker"; Flags: uninsdeletevalue dontcreatekey
+
 [Run]
 Filename: "{app}\ArenaStatTracker.exe"; Description: "Open Arena Stat Tracker now"; Flags: nowait postinstall skipifsilent
 ; After an in-app update (silent install), reopen the app.

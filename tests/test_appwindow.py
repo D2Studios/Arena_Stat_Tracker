@@ -91,3 +91,17 @@ def test_old_meta_list_is_known(tmp_path, monkeypatch):
     assert api.state()["meta_days"] is None             # no list yet, so nothing to remind about
     page = dashboard.render_html(dashboard.build_data(db.connect(":memory:")))
     assert page.count("metaold\"") == 2 and page.count("id=metalater") == 1
+
+
+def test_closing_keeps_tracking_unless_turned_off(tmp_path, monkeypatch):
+    api = _api(tmp_path, monkeypatch)
+    api.set_stream({"on": True})
+    assert api.state()["keep"] is True
+    api.set_keep(False)
+    assert appwindow.keep_tracking() is False and stream.load_settings()["on"] is True      # the other switches stay
+    assert appwindow._first_close() is True and appwindow._first_close() is False
+
+
+def test_startup_switch_only_in_the_installed_app():
+    from arena_stat_tracker.tracker import startup
+    assert startup.state() == "" and startup.set_on(True) == "" and startup.started_by_windows() is False
