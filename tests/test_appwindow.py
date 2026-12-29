@@ -1,7 +1,7 @@
 """The app's window: what its Settings page can ask for, and when the browser is used instead."""
 import re
 
-from arena_stat_tracker.tracker import app, appwindow, dashboard, db, guesswin, settings_page, share, stream, update, winstate
+from arena_stat_tracker.tracker import app, appwindow, dashboard, db, settings_page, share, stream, update, winstate
 
 
 def _api(tmp_path, monkeypatch):
@@ -22,7 +22,7 @@ def test_state_and_switches(tmp_path, monkeypatch):
     api = _api(tmp_path, monkeypatch)
     s = api.state()
     assert s["log_found"] is False and s["games"] == 0 and s["watching"] is False and s["version"] == update.__version__
-    assert s["sharing"]["on"] is False and s["stream"]["on"] is False and s["guess"] is False
+    assert s["sharing"]["on"] is False and s["stream"]["on"] is False
     api.set_stream({"on": True, "layout": "card", "scope": "nonsense", "path": "C:\\x"})
     now = stream.load_settings()
     assert now["on"] is True and now["layout"] == "card" and now["scope"] == "session" and "path" not in now
@@ -43,14 +43,6 @@ def test_jobs_say_what_went_wrong_and_run_one_at_a_time(tmp_path, monkeypatch):
     assert seen[0]["ok"] is False and "outer" in seen[0]["text"]
     assert api.set_style("Some Deck", "nonsense")["ok"] is False
     assert api.set_style("Some Deck", "combo")["ok"] is True
-
-
-def test_store_version_offers_no_deck_guess(tmp_path, monkeypatch):
-    api = _api(tmp_path, monkeypatch)
-    monkeypatch.setattr(update, "store_package", lambda: True)
-    monkeypatch.setattr(settings_page, "store_package", lambda: True)
-    assert "Deck guess" not in settings_page.body() and api.state()["guess"] is None
-    assert api.set_guess(True)["ok"] is False and not guesswin.guess_enabled()
 
 
 def test_small_window_when_the_page_cannot_be_shown(monkeypatch):
@@ -105,3 +97,29 @@ def test_closing_keeps_tracking_unless_turned_off(tmp_path, monkeypatch):
 def test_startup_switch_only_in_the_installed_app():
     from arena_stat_tracker.tracker import startup
     assert startup.state() == "" and startup.set_on(True) == "" and startup.started_by_windows() is False
+
+
+def test_quit_argument_asks_the_running_copy(monkeypatch):
+    asked = []
+    monkeypatch.setattr(winstate, "ask_to_quit", lambda: asked.append(1) or True)
+    monkeypatch.setattr(app, "run_window", lambda minimized=False: asked.append("opened"))
+    assert app.main(["--quit"]) == 0 and asked == [1]
+
+
+def test_a_file_that_is_busy_for_a_moment(tmp_path, monkeypatch):
+    """Windows refuses to replace a file another program has open: wait for it instead of failing the start."""
+    import os
+    from arena_stat_tracker import paths
+    real, tries = os.replace, []
+
+    def busy(a, b):
+        tries.append(b)
+        if len(tries) < 3:
+            raise PermissionError(13, "Access is denied")
+        real(a, b)
+    monkeypatch.setattr(paths.os, "replace", busy)
+    monkeypatch.setattr(paths.time, "sleep", lambda s: None)
+    (tmp_path / "a").write_text("new")
+    (tmp_path / "b").write_text("old")
+    paths.replace_file(str(tmp_path / "a"), str(tmp_path / "b"))
+    assert (tmp_path / "b").read_text() == "new" and len(tries) == 3

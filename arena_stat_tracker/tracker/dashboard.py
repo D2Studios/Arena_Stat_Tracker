@@ -16,20 +16,19 @@ import sqlite3
 from typing import Optional
 
 from . import FAN_NOTICE, cardstats, db, export, forecast, highlights, insights, replays, settings_page, statcard, versions, whatif
+from .. import paths
 from ..gametypes import is_standard
 from ..guesser.guess import OFF_META, OFF_META_JACE
 from .history import match_rows
 from .stats import (MIN_LUCK_MATCHES, OFF_P, STYLE_LABELS, STYLES, _deck_label, _wl, current_session, damage_totals, deck_stats,
                     even_odds_p, luck_pct, matchup_stats, opponent_repeats, rank_history, rank_value, repeats_line,
                     style_overrides, style_summary, type_stats)
-from .update import store_package
 
 # The menu: groups in the order people use them, with the everyday pages first.
 GROUPS = [("", [("overview", "Overview")]),
           ("Games", [("history", "Match history"), ("highlights", "Highlights"), ("rank", "Rank")]),
           ("Decks", [("decks", "My decks"), ("cards", "Card win rates"), ("whatif", "What-if"), ("meta", "Meta")]),
-          ("Analysis", [("insights", "Insights"), ("luck", "Luck"), ("allstats", "All stats"), ("lab", "Lab vs real"),
-                        ("guesser", "Deck guesser")]),
+          ("Analysis", [("insights", "Insights"), ("luck", "Luck"), ("allstats", "All stats"), ("lab", "Lab vs real")]),
           ("Share", [("statcard", "Stat card"), ("export", "Export")])]
 SECTIONS = [s for _, group in GROUPS for s in group]
 PERIODS = [("all", "All time"), ("week", "This week"), ("ranked", "Ranked only")]
@@ -49,8 +48,6 @@ def sections() -> list[tuple[str, str]]:
     hidden = set()
     if not lab_available():
         hidden.add("lab")
-    if store_package():
-        hidden.add("guesser")       # the Store version has no live deck guess to score
     return [s for s in SECTIONS if s[0] not in hidden]
 
 
@@ -264,7 +261,6 @@ def build_data(conn: sqlite3.Connection, today: Optional[dt.date] = None, my_ran
     data["statcard"] = statcard.card_data(data["views"], _shuffle_recs(conn), today)
     standard = [a for a in acc if is_standard(a.event_id)]
     data["lab"] = _lab(standard, [d["deck"] for d in data["decks"][:6]])
-    data["guesser"] = _guesser(standard, week, today)
     return data
 
 
@@ -338,19 +334,6 @@ def _lab(acc: list, decks: list[str]) -> list[dict]:
         if c["sim_opponents"]:
             out.append(c)
     return out
-
-
-def _guesser(acc: list, week: dt.date, today: dt.date) -> dict:
-    try:
-        from ..overlay.guessscore import GuessScore
-        from ..recap.build import Period
-        from .. import paths
-        gs = GuessScore(os.path.join(paths.data_dir(), "overlay", "guesses.jsonl"))
-        life = gs.score(Period(dt.date(2000, 1, 1), today, "all"), acc)
-        wk = gs.score(Period(week, today, "week"), acc)
-        return {"all": life, "week": wk}
-    except Exception:
-        return {"all": None, "week": None}
 
 
 # ---------------- HTML ----------------
@@ -458,7 +441,7 @@ b.addEventListener('click',()=>{const open=b.getAttribute('aria-expanded')!=='tr
 m.after(b);set(!!sessionStorage.getItem(key));});
 // The welcome shows once ever: this tab keeps it through the page's own reloads until Got it or another page is picked.
 const welcome=document.querySelector('.welcome'),bye=()=>{welcome.hidden=true;sessionStorage.removeItem('welcome')};
-try{if(location.search==='?known')localStorage.setItem('welcomed','1');if(!localStorage.getItem('welcomed')){localStorage.setItem('welcomed','1');sessionStorage.setItem('welcome','1')}
+try{if('known' in document.documentElement.dataset)localStorage.setItem('welcomed','1');if(!localStorage.getItem('welcomed')){localStorage.setItem('welcomed','1');sessionStorage.setItem('welcome','1')}
 welcome.hidden=!sessionStorage.getItem('welcome')}catch(e){}
 welcome.querySelector('button').addEventListener('click',bye);
 document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.s!=='overview')bye();show(b.dataset.s);
@@ -784,7 +767,8 @@ def _welcome() -> str:
 SETUP = ('<div class="card"><h2>To get started</h2><ol class="steps"><li>In Arena, open Options (the gear), then Account, and tick '
          '<b>Detailed Logs (Plugin Support)</b>. Then restart Arena.</li><li>Keep Arena Stat Tracker running and play a match.</li>'
          '<li>Your stats show up here a little after it ends. Already played today? <span class="inweb">Press <b>Read past games</b> in the tracker window.</span>'
-         '<button class="btn morebtn inapp" data-do="read_games">Read past games</button></li></ol></div>')
+         '<button class="btn morebtn inapp" data-do="read_games">Read past games</button></li></ol>'
+         '<div class="setrow inapp"><span class="sub">Have a backup from before?</span><button class="btn morebtn" data-do="restore_backup">Restore a backup</button></div></div>')
 
 
 def render_html(data: dict) -> str:
@@ -935,17 +919,6 @@ def render_html(data: dict) -> str:
                   "".join(lab_cards) or '<div class="card muted">No sims for your decks yet. Run one in Matchup Lab, then come back.</div>')
     if not lab_available():
         lab = ""
-    g = data["guesser"]
-
-    def gs(x):
-        return f"{x[0]} of {x[1]} ({_pct(x[0] / x[1])})" if x else "no scored games"
-    guess = section("guesser", "Deck guesser", "Called = its top guess was the right deck by the end of the opponent's 2nd turn.",
-                    f'<div class="kpis">{_kpi("All time", gs(g["all"]), "games with a sure answer")}'
-                    f'{_kpi("This week", gs(g["week"]), "games with a sure answer")}</div>'
-                    '<div class="muted">The guesser runs only while Deck guess is on in the tracker<span class="inweb"> window</span><span class="inapp">\'s Settings</span>.</div>')
-    if store_package():
-        guess = ""
-
     def meta_part(v: dict, view: dict, _k: str) -> str:
         if not view["standard"]:
             return '<div class="card muted">The meta list only covers Standard, so there is nothing to compare here.</div>'
@@ -983,7 +956,7 @@ def render_html(data: dict) -> str:
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Arena Stat Tracker</title><style>{CSS}{cardstats.CSS}{statcard.CSS}{versions.CSS}{insights.CSS}{whatif.CSS}{export.CSS}{settings_page.CSS}</style><script>{settings_page.HEAD_JS}{settings_page.SAVED_JS}</script></head>
 <body><script>{export.COPY_JS}</script><div class="wrap"><nav aria-label="Dashboard sections"><div class="brand">Arena Stat Tracker</div>{nav}</nav>
-<main>{bar}{settings_page.ALERT}{overview}{hist}{best}{rank}{decks}{cards}{swap}{meta_sec}{ins}{luck}{allstats}{lab}{guess}{share}{exp}{app_stream}{app_settings}
+<main>{bar}{settings_page.ALERT}{overview}{hist}{best}{rank}{decks}{cards}{swap}{meta_sec}{ins}{luck}{allstats}{lab}{share}{exp}{app_stream}{app_settings}
 <div class="foot">Private and free. Your games stay on this PC unless you turn on sharing. Updated {E(built)}.<br>{E(FAN_NOTICE)}</div></main></div><div id="appsay" class="inapp" role="status"></div><script>{JS}{cardstats.JS}{versions.JS}{export.JS}{settings_page.JS}</script></body></html>
 """
 
@@ -1002,11 +975,22 @@ def write_dashboard(conn: sqlite3.Connection, path: Optional[str] = None) -> str
     whatif.write_cards(os.path.dirname(os.path.abspath(path)))
     text = render_html(data)
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    tmp = path + ".tmp"
+    tmp = f"{path}.{os.getpid()}.tmp"       # the app and its watcher can both be writing it
     with open(tmp, "w", encoding="utf-8") as fh:
         fh.write(text)
-    os.replace(tmp, path)
+    paths.replace_file(tmp, path)
     return path
+
+
+def skip_welcome(path: str) -> None:
+    """Tell the page just written that this isn't a new user. (Not in its address: .NET turns the ? of a
+    file address into %3F, so WebView2 finds no such file.)"""
+    with open(path, encoding="utf-8") as fh:
+        text = fh.read()
+    tmp = f"{path}.{os.getpid()}.tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        fh.write(text.replace("<html ", "<html data-known ", 1))
+    paths.replace_file(tmp, path)
 
 
 def main(argv: Optional[list[str]] = None) -> int:

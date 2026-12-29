@@ -34,10 +34,7 @@ Bo3 and every other format are kept separate; opponent decks are named in Standa
   itself, such as crash reports. The [privacy note](docs/privacy.md) has the details.
 - **Stream overlay**, off by default: a page for OBS with your own record, streak and rank. Nothing about the
   opponent, and no web requests.
-- No live play advice. The optional **Deck guess** switch (off by default) opens a small
-  always-on-top window that shows the opponent's likely deck during a game, worked out on your
-  PC from the cards they've shown and the public Standard meta (click Update meta once first). The
-  Microsoft Store version doesn't have it.
+- No live help: no play advice and nothing about the opponent during a game.
 
 ## Requirements
 
@@ -63,11 +60,13 @@ The full source is here, and the Store package is built from it by the
 Start **Arena Stat Tracker**. It watches Arena's log while it runs (optionally from Windows
 startup) and adds each game to your stats when it ends. Everything is in one window: your stats, and a Settings
 page with Read past games (imports what's still in Arena's logs), Update meta, deck styles,
-sharing, the data folder and the live deck guess (not in the Microsoft Store version).
+sharing, the data folder, and a backup of your stats that you can restore later.
 
 ## Updates
 
 The Microsoft Store updates the app. Your games and settings are kept.
+
+Uninstalling the Store version deletes them, so press **Back up my stats** in Settings first.
 
 ## From source
 

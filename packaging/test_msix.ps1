@@ -27,6 +27,7 @@ New-Item -ItemType Directory "$regular\tracker" -Force | Out-Null
 Set-Content "$regular\tracker\deck_styles.json" '{"Test deck": "control"}'
 $before = @(Get-ChildItem $regular -Recurse -File).Count
 
+Get-Process ArenaStatTracker -ErrorAction SilentlyContinue | Stop-Process -Force     # left by an earlier check
 $asked = 0
 Add-AppxPackage $copy
 $pkg = Get-AppxPackage $name
@@ -63,7 +64,34 @@ foreach ($want in "state", "on", "off") {
     if ($said.Count -le $asked -or $said[-1] -ne $expect) { Get-Content "$data\tracker.log"; throw "startup switch: asked $want, got '$($said -join ', ')'" }
     $asked = $said.Count
 }
+# An update while the app is running: Windows either refuses and leaves the app alone, or closes all of it.
+$makeappx = Join-Path $signtool.DirectoryName "makeappx.exe"
+$stage = "packaging\msix-stage"
+$text = Get-Content "$stage\AppxManifest.xml" -Raw
+[IO.File]::WriteAllText((Join-Path $PWD "$stage\AppxManifest.xml"), $text.Replace("Version=""$($pkg.Version)""", 'Version="99.0.0.0"'))
+$next = Join-Path $env:RUNNER_TEMP "store-test-next.msix"
+& $makeappx pack /d $stage /p $next /o | Out-Null
+[IO.File]::WriteAllText((Join-Path $PWD "$stage\AppxManifest.xml"), $text)
+& $signtool.FullName sign /fd SHA256 /sha1 $cert.Thumbprint $next
+if ($LASTEXITCODE -ne 0) { throw "the test update couldn't be made" }
+$old = @(Get-Process ArenaStatTracker -ErrorAction SilentlyContinue).Id
+if ($old.Count -lt 2) { throw "the app isn't running, so the update test means nothing" }
+$refused = ""
+try { Add-AppxPackage $next } catch { $refused = $_.Exception.Message }
+if (-not $refused) { Write-Host "Update while running: installed" }
+else {
+    if ($refused -notmatch "0x80073D02") { throw "the update failed for another reason: $refused" }
+    $now = @(Get-Process ArenaStatTracker -ErrorAction SilentlyContinue).Id
+    if ($old | Where-Object { $now -notcontains $_ }) { throw "a refused update stopped the app" }
+    Write-Host "Update while running: refused (in use), the app keeps running"
+    Add-AppxPackage $next -ForceApplicationShutdown
+    Write-Host "Update that may close the app: installed"
+}
+$pkg = Get-AppxPackage $name
+if ("$($pkg.Version)" -ne "99.0.0.0") { throw "still on $($pkg.Version) after the update" }
+if (-not (Test-Path $page)) { throw "the update lost the stats" }
 $running = @(Get-Process ArenaStatTracker -ErrorAction SilentlyContinue)
+if ($running | Where-Object { $old -contains $_.Id }) { throw "the old copy is still running after the update" }
 $running | Stop-Process -Force
 Start-Sleep 2
 Remove-AppxPackage $pkg.PackageFullName

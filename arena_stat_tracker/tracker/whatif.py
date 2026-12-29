@@ -15,6 +15,7 @@ import re
 import sqlite3
 from typing import Optional
 
+from .. import paths
 from ..cards import Card, CardDB
 from .stats import _deck_label, _g1_hashes
 
@@ -104,7 +105,7 @@ def write_cards(folder: str, cards: Optional[CardDB] = None) -> bool:
             return False
         with open(path + ".tmp", "w", encoding="utf-8", newline="\n") as fh:
             fh.write(stamp + "window.ARENA_CARDS=" + json.dumps(rows, separators=(",", ":"), ensure_ascii=False) + ";\n")
-        os.replace(path + ".tmp", path)
+        paths.replace_file(path + ".tmp", path)
         return True
     except (OSError, sqlite3.Error):        # Arena is updating its card file; the next build tries again
         return False

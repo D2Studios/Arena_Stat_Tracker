@@ -20,7 +20,9 @@ Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 SetupIconFile=app.ico
-CloseApplications=yes
+; "force", because the app may be only an icon by the clock and its log watcher has no window: Windows can't ask
+; those to close. Games are read again from Arena's log, so none are lost.
+CloseApplications=force
 UninstallDisplayIcon={app}\ArenaStatTracker.exe
 VersionInfoVersion={#AppVersion}
 VersionInfoCompany=Arena Stat Tracker
@@ -55,3 +57,7 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 Filename: "{app}\ArenaStatTracker.exe"; Description: "Open Arena Stat Tracker now"; Flags: nowait postinstall skipifsilent
 ; After an in-app update (silent install), reopen the app.
 Filename: "{app}\ArenaStatTracker.exe"; Flags: nowait; Check: WizardSilent
+
+[UninstallRun]
+; The app may be only an icon by the clock: ask it to quit before its files are removed.
+Filename: "{app}\ArenaStatTracker.exe"; Parameters: "--quit"; RunOnceId: "QuitApp"

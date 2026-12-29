@@ -5,6 +5,14 @@ name: Windows installer
 # Partner Center. ArenaStatTracker-Setup is a test installer; nothing is released on GitHub.
 on:
   workflow_dispatch:
+    inputs:
+      trial:
+        description: Trial run (a failed check doesn't fail the run, so GitHub sends no email)
+        type: boolean
+        default: false
+      built:
+        description: Use the package from this earlier run
+        default: ''
   push:
     branches: [main]
     paths: ["packaging/**", "arena_stat_tracker/tracker/**", "arena_stat_tracker/__init__.py", ".github/workflows/installer.yml"]
@@ -13,10 +21,13 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   build:
+    if: ${{ !inputs.built }}
     runs-on: windows-latest
+    continue-on-error: ${{ inputs.trial == true }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -47,6 +58,13 @@ jobs:
         run: |
           python -m pip install playwright
           python packaging\check_window.py
+      - name: Scan with Microsoft Defender
+        shell: pwsh
+        run: packaging\scan.ps1
+      - name: Install over a running copy
+        shell: pwsh
+        run: packaging\test_installer.ps1 -Rounds ${{ inputs.trial && 25 || 1 }}
+        continue-on-error: ${{ inputs.trial == true }}
       - name: Microsoft Store package (MSIX)
         shell: pwsh
         run: packaging\build_msix.ps1
@@ -63,3 +81,39 @@ jobs:
           path: |
             packaging/Output/*.exe
             packaging/Output/SHA256SUMS.txt
+
+  # The versions people may still have from the Store: the first one approved, and one from before the new window.
+  update:
+    needs: build
+    if: ${{ !cancelled() && needs.build.result != 'failure' }}
+    runs-on: windows-latest
+    continue-on-error: ${{ inputs.trial == true }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - old: "0.6.5"
+            ref: cd3edbee05aa88f1d765e4acaa242f35f0f32f6e
+          - old: "0.9.0"
+            ref: 1b217fde61e5df0066876e736f27c57546f4d3ef
+    name: Update from ${{ matrix.old }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: D2Studios/Arena_Stat_Tracker
+          ref: ${{ matrix.ref }}
+          path: old
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          name: ArenaStatTracker-Store
+          path: new
+          run-id: ${{ inputs.built || github.run_id }}
+          github-token: ${{ github.token }}
+      - name: Update from ${{ matrix.old }}, then a new user
+        shell: pwsh
+        run: packaging\test_update.ps1 -Old old -New (Get-Item new\*.msix).FullName

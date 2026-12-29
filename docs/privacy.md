@@ -17,6 +17,10 @@ The **Export** page saves files and copies text on your PC, and sends nothing. O
 unless you tick the box, and the summary for a chatbot has no player names. If you paste it into a chatbot, that company's privacy
 terms apply to it.
 
+**Back up my stats** saves one file where you choose. It holds your games (with opponents' names), decks, replays, settings and, if
+you ever turned on sharing, your random id for the study. The app doesn't send it anywhere, so keep it as private as the data folder.
+Sharing stays off after a restore until you turn it on again.
+
 ## What the app connects to
 
 | When | Where | What is sent |
@@ -68,7 +72,7 @@ you turn sharing on.
 Uninstall from Windows Settings > Apps.
 
 - **Microsoft Store version:** Windows deletes the app's data folder, stats included. To keep
-  a copy, press **Data folder** and copy that folder somewhere else first.
+  them, press **Back up my stats** in Settings first. After installing again, press **Restore a backup**.
 - **Regular installer:** your data folder is kept in case you reinstall. Delete it yourself if
   you want your local stats gone too.
 

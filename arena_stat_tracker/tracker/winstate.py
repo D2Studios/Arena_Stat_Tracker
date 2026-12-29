@@ -21,6 +21,7 @@ class OneCopy:
 
     def __init__(self, handle=None) -> None:
         self._handle = handle
+        self._quit = _kernel32().CreateEventW(None, False, False, copy_name() + "-quit") if handle else None
 
     def asked(self, wait_ms: int = 0) -> bool:
         """Did another start ask for the window since the last call?"""
@@ -30,11 +31,17 @@ class OneCopy:
             return False
         return _kernel32().WaitForSingleObject(h, wait_ms) == 0
 
+    def told_to_quit(self) -> bool:
+        """Did the uninstaller ask the app to quit (see ``ask_to_quit``)?"""
+        return bool(self._quit) and _kernel32().WaitForSingleObject(self._quit, 0) == 0
+
     def release(self) -> None:
         """Let the next start open its own window (called as soon as this one closes)."""
         h, self._handle = self._handle, None
-        if h:
-            _kernel32().CloseHandle(h)
+        q, self._quit = self._quit, None
+        for each in (h, q):
+            if each:
+                _kernel32().CloseHandle(each)
 
 
 def _kernel32():
@@ -74,6 +81,28 @@ def claim(quiet: bool = False) -> Optional[OneCopy]:
             return OneCopy(handle)
     k.CloseHandle(handle)
     return None
+
+
+def ask_to_quit(wait_s: float = 15) -> bool:
+    """Ask the running copy to quit and wait until it has. False if it's still there after ``wait_s``."""
+    if sys.platform != "win32":
+        return True
+    import ctypes
+    k = _kernel32()
+    end = time.monotonic() + wait_s
+    while True:
+        ctypes.set_last_error(0)
+        quit_event = k.CreateEventW(None, False, False, copy_name() + "-quit")
+        running = ctypes.get_last_error() == 183                    # ERROR_ALREADY_EXISTS: a copy holds it
+        if running:
+            k.SetEvent(quit_event)
+        k.CloseHandle(quit_event)
+        if not running:
+            time.sleep(1)                                           # its log watcher stops right after it
+            return True
+        if time.monotonic() > end:
+            return False
+        time.sleep(0.5)
 
 
 # ---------------- the window's size and place ----------------
