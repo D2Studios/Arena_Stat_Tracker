@@ -945,14 +945,14 @@ def render_html(data: dict) -> str:
                       E(", ".join(d["key_cards"]))] for d in mv["decks"][:30]]
             om = mv["off_meta"]
             meta_body = (f'<div class="card">{_more("meta", 15, _table(["#", "Deck", "Colors", "Meta share", "You faced it", "Your W-L", "Your win%", "Key cards"], mrows))}'
-                         f'<div class="muted">Meta share is from {E(mv["source"])} ({E(when)}). "You faced it" counts matches '
+                         f'<div class="muted">Meta share comes from a public deck website, not from your games ({E(when)}). "You faced it" counts matches '
                          f'where the cards they showed made their deck clear: {mv["faced_total"]} of your matches. Off-meta decks: '
                          f'{om["faced"]} ({_rec(om["record"])})'
                          + (f', of which {om["jace"]} with a Jace planeswalker ({_rec(om["jace_record"])})' if om["jace"] else "")
                          + '.</div></div>')
         else:
             meta_body = ('<div class="card muted">No meta list yet. Press <b>Update meta</b> in the tracker window to download the '
-                         'current Standard meta from MTGGoldfish.</div>')
+                         'current Standard meta from a public deck website.</div>')
         return meta_body
 
     meta_top = ""

@@ -50,9 +50,9 @@ DROP = ("opponent", "deck_name", "deck_id", "source_log", "notes", "damage_done"
 
 CONSENT_TEXT = (
     "Help the shuffle study (optional)\n\n"
-    "If you turn this on, the app sends each finished game to the study's inbox so shuffles "
-    "and land luck can be checked across many players, not just one.\n\n"
-    "Sent: your deck's cards, opening hands and mulligans, cards drawn and when, play or draw, "
+    "If you turn this on, the app sends each finished game, and the games already saved on this PC, "
+    "to the study's inbox so shuffles and land luck can be checked across many players, not just one.\n\n"
+    "Sent: your deck's cards, opening hands and mulligans, cards drawn or moved from your library and when, play or draw, "
     "result, queue, your rank, turns, and when the game started.\n\n"
     "Never sent: your Arena name or account id, opponent names, deck names, Arena's match ids, "
     "or anything else on your PC.\n\n"

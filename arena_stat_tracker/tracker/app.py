@@ -4,7 +4,7 @@ A small window that checks your setup (Arena log found, Detailed Logs on), keeps
 watcher running in the background while it's open, and opens your stats dashboard. No play
 advice and no Claude. The opponent deck guess is off unless you turn on its switch (see
 guesswin.py), and the Microsoft Store version leaves it out. Your games stay on
-this PC unless you turn on sharing for the shuffle study (off by default; see share.py). The other web request is the Update meta
+this PC unless you turn on sharing for the shuffle study (off by default; see share.py). The app's other web requests are the Update meta
 button, which downloads the public Standard meta from MTGGoldfish, and a daily check of this
 app's GitHub releases page for updates (see update.py).
 
@@ -103,11 +103,16 @@ def build_dashboard(update: bool = False) -> str:
         conn.close()
 
 
+class MetaError(Exception):
+    pass
+
+
 def update_meta() -> None:
-    """Download the current Standard meta from MTGGoldfish (the only web request the app makes,
-    and only when you press Update meta)."""
+    """Download the current Standard meta from MTGGoldfish (only when you press Update meta).
+    docs/privacy.md lists every web request the app makes."""
     from ..guesser.cli import main as deck_main
-    deck_main(["update"])
+    if deck_main(["update"]):           # the reason is in tracker.log
+        raise MetaError("the deck website could not be read. Check your internet connection, or try again later")
 
 
 def open_file(path: str) -> None:
@@ -202,6 +207,8 @@ def run_window(minimized: bool = False) -> int:
             try:
                 path = job()
                 msg = done_text
+            except MetaError as exc:
+                path, msg = None, f"Meta not updated: {exc}."
             except Exception as exc:
                 path, msg = None, f"Something went wrong: {type(exc).__name__}: {exc}"[:120]
             root.after(0, lambda: (status.config(text=msg), then_open and path and open_file(path)))
@@ -218,7 +225,7 @@ def run_window(minimized: bool = False) -> int:
     btn("Read past games", lambda: in_background(lambda: build_dashboard(update=True),
                                                  "Past games read. Dashboard updated.", True))
     btn("Update meta", lambda: in_background(lambda: (update_meta(), build_dashboard())[1],
-                                             "Meta updated from MTGGoldfish. Dashboard updated.", True))
+                                             "Meta updated. Dashboard updated.", True))
     btn("Deck styles...", lambda: styles_dialog(
         root, font, lambda: in_background(build_dashboard, "Deck styles saved. Your stats page shows them within a minute.", False)))
     btn("Sharing...", lambda: sharing_dialog(root, font, status, refresh), row=more)

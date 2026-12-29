@@ -750,3 +750,24 @@ def test_damage_is_never_shared():
     from arena_stat_tracker.tracker import share
     sent = share.anonymize(_rec("m1", damage_done=20, damage_taken=3).to_dict(), "00" * 32)
     assert not [k for k in sent if "damage" in k]
+
+
+def test_failed_meta_update_says_so(monkeypatch):
+    import pytest
+    from arena_stat_tracker.guesser import cli
+    from arena_stat_tracker.tracker import app
+    monkeypatch.setattr(cli, "main", lambda argv: 1)
+    with pytest.raises(app.MetaError):
+        app.update_meta()
+    monkeypatch.setattr(cli, "main", lambda argv: 0)
+    app.update_meta()
+
+
+def test_screens_do_not_name_the_deck_website():
+    import inspect
+    from arena_stat_tracker.tracker import app, dashboard, share
+    page = dashboard.render_html(dashboard.build_data(_stats_db()))
+    assert "goldfish" not in page.lower() and "goldfish" not in share.CONSENT_TEXT.lower()
+    assert "goldfish" not in inspect.getsource(app.run_window).lower()
+    with open("docs/privacy.md", encoding="utf-8") as fh:
+        assert "www.mtggoldfish.com" in fh.read()       # but the privacy note says where it goes
