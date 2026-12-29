@@ -204,9 +204,9 @@ def test_menu_groups_and_welcome(tmp_path, monkeypatch):
     page = dashboard.render_html(dashboard.build_data(_stats_db()))
     menu = page.split("<nav")[1].split("</nav>")[0]
     assert [x.split("<")[0] for x in menu.split('class="navh">')[1:]] == ["Games", "Decks", "Analysis", "Share"]
-    assert "Welcome to" in page and "Got it" in page and "To get started" not in page     # six matches so far
+    assert 'class="card welcome" hidden' in page and "To get started" not in page
     new = dashboard.render_html(dashboard.build_data(db.connect(":memory:")))
-    assert "To get started" in new and "Got it" not in new
+    assert 'class="card welcome" hidden' in new and "To get started" in new      # the steps stay until the first match
     for sid in ("history", "highlights", "decks", "cards", "meta", "insights", "luck", "allstats", "rank"):
         body = new.split(f'<section id="{sid}"')[1].split("</section>")[0]
         assert "Nothing here yet" in body and dashboard.E(dashboard.EMPTY[sid]) in body, sid

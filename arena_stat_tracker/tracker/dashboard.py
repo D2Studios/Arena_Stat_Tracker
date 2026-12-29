@@ -450,10 +450,12 @@ const b=document.createElement('button'),key='more:'+m.dataset.key;b.className='
 const set=(open)=>{rows.forEach((r,j)=>r.hidden=!open&&j>=n);b.textContent=open?'Show fewer':'Show all '+rows.length;b.setAttribute('aria-expanded',open)};
 b.addEventListener('click',()=>{const open=b.getAttribute('aria-expanded')!=='true';set(open);sessionStorage.setItem(key,open?1:'')});
 m.after(b);set(!!sessionStorage.getItem(key));});
-const welcome=document.querySelector('.welcome button');
-if(welcome){const w=welcome.closest('.welcome');try{w.hidden=!!localStorage.getItem('welcomed')}catch(e){}
-welcome.addEventListener('click',()=>{w.hidden=true;try{localStorage.setItem('welcomed','1')}catch(e){}});}
-document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>{show(b.dataset.s);
+// The welcome shows once ever: this tab keeps it through the page's own reloads until Got it or another page is picked.
+const welcome=document.querySelector('.welcome'),bye=()=>{welcome.hidden=true;sessionStorage.removeItem('welcome')};
+try{if(!localStorage.getItem('welcomed')){localStorage.setItem('welcomed','1');sessionStorage.setItem('welcome','1')}
+welcome.hidden=!sessionStorage.getItem('welcome')}catch(e){}
+welcome.querySelector('button').addEventListener('click',bye);
+document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.s!=='overview')bye();show(b.dataset.s);
 scrollTo(0,0);sessionStorage.setItem('s',b.dataset.s)}));
 document.querySelectorAll('.pill').forEach(b=>b.addEventListener('click',()=>{page=0;scope(b.dataset.scope);
 sessionStorage.setItem('page',0);sessionStorage.setItem('scope',b.dataset.scope)}));
@@ -739,7 +741,6 @@ def _luck_html(a: dict, tally: dict) -> str:
     return out
 
 
-WELCOME_MATCHES = 10        # the welcome stays on Overview until you have this many matches, or close it
 EMPTY = {
     "overview": "",
     "history": "Every match you finish is listed here, newest first, with a Watch link to replay each game.",
@@ -760,19 +761,19 @@ def _empty(text: str) -> str:
     return f'<div class="card"><h2>Nothing here yet</h2><div class="sub">{E(text)}</div></div>'
 
 
-def _welcome(matches: int) -> str:
-    """What the tracker does that others don't, and how to start. Gone after a few matches."""
-    if matches >= WELCOME_MATCHES:
-        return ""
-    steps = ("" if matches else
-             '<h2>To get started</h2><ol class="steps"><li>In Arena, open Options (the gear), then Account, and tick '
-             '<b>Detailed Logs (Plugin Support)</b>. Then restart Arena.</li><li>Keep the Arena Stat Tracker window open and play a match.</li>'
-             '<li>Your stats show up here a little after it ends. Already played today? Press <b>Read past games</b> in the tracker window.</li></ol>')
-    close = '<div><button class="btn">Got it</button></div>' if matches else ""
-    return ('<div class="card welcome"><h2>Welcome to Arena Stat Tracker</h2><div class="why">'
+def _welcome() -> str:
+    """What the tracker does that others don't. The script shows it the first time the page is opened, then never again."""
+    return ('<div class="card welcome" hidden><h2>Welcome to Arena Stat Tracker</h2><div class="why">'
             '<div><h3>Watch your games again</h3><div class="sub">Replay any saved game move by move, and use Save video to turn the best turns into a clip.</div></div>'
             '<div><h3>Honest luck checks</h3><div class="sub">See whether a win rate, a card or your land draws are really unusual, or just luck.</div></div>'
-            f'<div><h3>Your stats stay on your PC</h3><div class="sub">No account and no ads. Your games are only sent anywhere if you turn on sharing.</div></div></div>{steps}{close}</div>')
+            '<div><h3>Your stats stay on your PC</h3><div class="sub">No account and no ads. Your games are only sent anywhere if you turn on sharing.</div></div></div>'
+            '<div><button class="btn">Got it</button></div></div>')
+
+
+# Without these a new user never gets any stats, so they stay until the first match.
+SETUP = ('<div class="card"><h2>To get started</h2><ol class="steps"><li>In Arena, open Options (the gear), then Account, and tick '
+         '<b>Detailed Logs (Plugin Support)</b>. Then restart Arena.</li><li>Keep the Arena Stat Tracker window open and play a match.</li>'
+         '<li>Your stats show up here a little after it ends. Already played today? Press <b>Read past games</b> in the tracker window.</li></ol></div>')
 
 
 def render_html(data: dict) -> str:
@@ -822,7 +823,7 @@ def render_html(data: dict) -> str:
 
     overview = section("overview", "Overview",
                        f"Last game {E(_when(last))}." if last else "No games yet.",
-                       _welcome(played) + (by_type(overview_body) if played else ""))
+                       _welcome() + (by_type(overview_body) if played else SETUP))
 
     def _cell(d: dict) -> str:
         if not d["matches"]:

@@ -236,7 +236,7 @@ All stats has the rest: hands, mulligans, play and draw, and your record by hour
 - The menu is grouped (Games, Decks, Analysis, Share) and stays in place, and so do the time and game type buttons.
   Buttons that can't change a page are greyed out there. Deck versions, their comparison and the forecast are always all time.
 - Match history shows 25 matches at a time. Other long tables have a "Show all" button.
-- Overview has a short welcome until you have 10 matches or press Got it. Empty pages say what will fill them.
+- Overview shows a short welcome the first time the page is opened, once per browser. The setup steps stay until the first match. Empty pages say what will fill them.
 - **Deck styles...** in the app window corrects a wrong style guess for an opponent deck (saved in `tracker\deck_styles.json`).
 Once the page exists, the watcher rebuilds it after each game, and the page reloads itself
 every minute, so an open tab stays current.
