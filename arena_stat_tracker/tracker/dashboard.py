@@ -675,11 +675,13 @@ def _check_row(c: dict) -> list:
         rate = c["observed"] / c["n"] if c.get("n") else None
         return [E(c["title"]), f"{c['n']} games", f"{_num(c['observed'], 0)} ({_pct(rate)})",
                 "depends on your keeps", "-", "not a shuffle test"]
+    # The odds are in the column before it, so "(less than 1 in 20 by chance)" would only make the table too wide.
+    verdict = E(c["verdict"].split(" (")[0].replace("UNUSUAL", "very unusual").replace("normal for a fair shuffle", "normal"))
     if c.get("key") == "cards":
         return [E(c["title"]), f"{c['n']} draws", f"spread score {_num(c['observed'])}",
-                f"about {_num(c['expected'], 0)}", luck_pct(c["p"] if c["n"] else None), E(c["verdict"])]
+                f"about {_num(c['expected'], 0)}", luck_pct(c["p"] if c["n"] else None), verdict]
     return [E(c["title"]), str(c["n"]), _num(c["observed"]), _num(c["expected"]), luck_pct(c["p"] if c["n"] else None),
-            E(c["verdict"])]
+            verdict]
 
 
 def _all_html(a: dict) -> str:
@@ -732,7 +734,7 @@ def _luck_html(a: dict, tally: dict) -> str:
     if odd.get("judged"):
         off = odd["p"] < OFF_P
         rows.append(["Games with an odd draw", str(odd["judged"]), _num(float(odd["count"])), _num(float(odd["expected"])),
-                     luck_pct(odd["p"]), "a bit unusual (less than 1 in 20 by chance)" if off else "normal for a fair shuffle"])
+                     luck_pct(odd["p"]), "a bit unusual" if off else "normal"])
     out = ""
     if rows:
         out += ('<div class="card"><h2>Is the shuffle fair?</h2>' + _table(

@@ -38,7 +38,8 @@ display:flex;flex-direction:column;justify-content:space-between;padding:6px;fon
 .card img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .card.hid{background:repeating-linear-gradient(45deg,#4a2f1c 0 6px,#3b2415 6px 12px);border-color:#6b4528}
 .tagline{position:absolute;right:3px;bottom:3px;background:#0d121bee;border-radius:5px;padding:1px 6px;font-weight:700;font-size:13px;color:#fff}
-.slot .tagline{right:6px}.slot .cnt{left:6px}.slot.tapped .tagline,.slot.tapped .cnt{bottom:calc((var(--h) - var(--w))/2 + 3px)}
+.slot .tagline{right:6px}.slot .cnt{left:6px}.slot.tapped{--up:calc((var(--h) - var(--w))/2)}.slot .tagline,.slot .cnt{bottom:calc(var(--up,0px) + 3px)}
+.slot .tagline+.cnt{bottom:calc(var(--up,0px) + 26px)}
 .cnt{position:absolute;left:3px;bottom:3px;background:#0d121bee;border-radius:5px;padding:1px 5px;font-size:11px;color:#ffd479}
 aside{border-left:1px solid #1e2736;display:flex;flex-direction:column;min-height:0}
 aside h2{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#8d98aa;margin:0;padding:10px 14px 4px;font-weight:500}
