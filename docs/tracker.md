@@ -107,7 +107,7 @@ games where you drew each card. It uses your own saved games only, so it works f
 
 ## Comparing deck versions
 
-On the **Decks** page, a deck with two or more versions gets a side-by-side card: pick any two and see the cards
+On the **My decks** page, a deck with two or more versions gets a side-by-side card: pick any two and see the cards
 that changed and both records, overall, on the play and draw, and against each opponent deck.
 
 - **Chance by luck** is Fisher's exact test: how often two equally good versions end up at least that far apart.
@@ -229,9 +229,15 @@ arena-dashboard --no-open     # just write the page
 
 One self-contained HTML page (no server, no web requests): Overview (record, rank, play vs
 draw, land luck, your decks, rank by day, recent matches, top deck's matchups; filter All time /
-This week / Ranked only, and by game type), Match history, Decks (versions and every matchup), Card win rates, Rank, Land luck,
+This week / Ranked only, and by game type), Match history, Decks (versions and every matchup), Card win rates, Rank, Luck,
 Meta (MTGGoldfish meta share next to how often you faced each deck and your record), Deck guesser (called by their turn 2).
-All stats lists every number the tools collect.
+All stats has the rest: hands, mulligans, play and draw, and your record by hour and by day.
+
+- The menu is grouped (Games, Decks, Analysis, Share) and stays in place, and so do the time and game type buttons.
+  Buttons that can't change a page are greyed out there. Deck versions, their comparison and the forecast are always all time.
+- Match history shows 25 matches at a time. Other long tables have a "Show all" button.
+- Overview has a short welcome until you have 10 matches or press Got it. Empty pages say what will fill them.
+- **Deck styles...** in the app window corrects a wrong style guess for an opponent deck (saved in `tracker\deck_styles.json`).
 Once the page exists, the watcher rebuilds it after each game, and the page reloads itself
 every minute, so an open tab stays current.
 

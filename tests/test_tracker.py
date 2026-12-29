@@ -191,7 +191,49 @@ def test_dashboard_all_stats(tmp_path, monkeypatch):
     from arena_stat_tracker.tracker import dashboard
     monkeypatch.setenv("ARENA_STATS_DATA_DIR", str(tmp_path))
     page = dashboard.render_html(dashboard.build_data(_stats_db()))
-    assert 'id="allstats"' in page and "Your numbers" in page and "Shuffle checks" in page
+    assert 'id="allstats"' in page and "Your numbers" in page
+    luck = page.split('<section id="luck"')[1].split("</section>")[0]
+    rest = page.split('<section id="allstats"')[1].split("</section>")[0]
+    assert "Is the shuffle fair?" in luck and "Stuck on lands" in luck and "odd draw" in luck
+    assert "winning streak" in luck and "Is the shuffle fair?" not in rest
+
+
+def test_menu_groups_and_welcome(tmp_path, monkeypatch):
+    from arena_stat_tracker.tracker import dashboard
+    monkeypatch.setenv("ARENA_STATS_DATA_DIR", str(tmp_path))
+    page = dashboard.render_html(dashboard.build_data(_stats_db()))
+    menu = page.split("<nav")[1].split("</nav>")[0]
+    assert [x.split("<")[0] for x in menu.split('class="navh">')[1:]] == ["Games", "Decks", "Analysis", "Share"]
+    assert "Welcome to" in page and "Got it" in page and "To get started" not in page     # six matches so far
+    new = dashboard.render_html(dashboard.build_data(db.connect(":memory:")))
+    assert "To get started" in new and "Got it" not in new
+    for sid in ("history", "highlights", "decks", "cards", "meta", "insights", "luck", "allstats", "rank"):
+        body = new.split(f'<section id="{sid}"')[1].split("</section>")[0]
+        assert "Nothing here yet" in body and dashboard.E(dashboard.EMPTY[sid]) in body, sid
+    for word in ("arena-deck", "arena-shuffle", "arena-matchup", "--guess", ".json", "chi-square"):    # nobody should need a command
+        assert word not in page and word not in new
+
+
+def test_match_list_is_there_once_with_what_the_buttons_need():
+    import datetime as dt
+    from arena_stat_tracker.tracker import dashboard
+    data = dashboard.build_data(_typed_db())
+    page = dashboard.render_html(data)
+    table = page.split('id="matchlist"')[1].split("</table>")[0]
+    assert table.count("data-type=") == len(data["history"])
+    assert 'data-type="historic-bo1"' in table
+    ranked = dashboard.build_data(_stats_db(), today=dt.date(2026, 12, 15))["parts"]["ranked"]
+    assert all(r["ranked"] for r in ranked["history"]) and sum(d["matches"] for d in ranked["decks"]) == 4
+    assert sum(m["matches"] for m in ranked["matchups"]) == 4
+
+
+def test_deck_styles_are_saved(tmp_path):
+    from arena_stat_tracker.tracker.stats import deck_style, save_style_overrides, style_overrides
+    path = str(tmp_path / "t" / "deck_styles.json")
+    save_style_overrides({"Azorius Momo": "control", "Lifegain": "combo"}, path)
+    save_style_overrides({"Lifegain": ""}, path)                  # back to the guess
+    assert style_overrides(path) == {"azorius momo": "control"}
+    assert deck_style("Azorius Momo", style_overrides(path)) == "control"
 
 
 def test_shuffle_check_rows_mulligan_has_no_fair_number():
@@ -201,7 +243,7 @@ def test_shuffle_check_rows_mulligan_has_no_fair_number():
     assert row[2] == "10 (25%)" and row[3] == "depends on your keeps" and "0.0" not in row
     row = dashboard._check_row({"key": "cards", "title": "Which cards", "n": 900, "observed": 50.5,
                                 "expected": 48, "p": 0.4, "verdict": "normal"})
-    assert row[2] == "chi-square 50.5" and row[3] == "df 48"
+    assert row[2] == "spread score 50.5" and row[3] == "about 48"
 
 
 # ---------------- phase 4: tracker app ----------------

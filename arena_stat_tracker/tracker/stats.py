@@ -128,9 +128,10 @@ def type_stats(rows: list[dict]) -> list[dict]:
 
 
 def deck_stats(conn: sqlite3.Connection, ranked_only: bool = False,
-               name_of: Optional[Callable[[int], str]] = None, game_type: Optional[str] = None) -> list[dict]:
+               name_of: Optional[Callable[[int], str]] = None, game_type: Optional[str] = None,
+               since: Optional[dt.date] = None) -> list[dict]:
     """One entry per deck name: record, play/draw, last played, and its versions in order."""
-    rows = [r for r in match_rows(conn, ranked_only=ranked_only, game_type=game_type) if r["result"] in ("win", "loss")]
+    rows = [r for r in match_rows(conn, since=since, ranked_only=ranked_only, game_type=game_type) if r["result"] in ("win", "loss")]
     rows.sort(key=lambda r: r["started_ms"] or 0)
     g1 = _g1_hashes(conn)
     decks: "OrderedDict[str, list[dict]]" = OrderedDict()
@@ -179,9 +180,9 @@ def rank_history(conn: sqlite3.Connection, game_type: Optional[str] = None) -> d
 
 
 def matchup_stats(conn: sqlite3.Connection, deck: Optional[str] = None, ranked_only: bool = False,
-                  game_type: Optional[str] = None) -> list[dict]:
+                  game_type: Optional[str] = None, since: Optional[dt.date] = None) -> list[dict]:
     """My deck vs each opponent deck (the guesser's settled call)."""
-    rows = [r for r in match_rows(conn, deck=deck, ranked_only=ranked_only, game_type=game_type)
+    rows = [r for r in match_rows(conn, deck=deck, since=since, ranked_only=ranked_only, game_type=game_type)
             if r["result"] in ("win", "loss")]
     groups: dict[tuple[str, str], list[dict]] = {}
     for r in rows:
@@ -259,7 +260,8 @@ def render_matchups(stats: list[dict]) -> str:
 
 STYLES = ("control", "aggro", "combo", "midrange")
 STYLE_LABELS = {"control": "Control", "aggro": "Aggro", "combo": "Combo", "midrange": "Midrange / other"}
-# Guessed from the deck's name; <data dir>\tracker\deck_styles.json ({"Deck name": "control"}) overrides.
+# Guessed from the deck's name; the Deck styles window keeps changes in
+# <data dir>\tracker\deck_styles.json ({"Deck name": "control"}).
 _STYLE_WORDS = {
     "control": ("control",),
     "combo": ("combo", "reanimator", "sacrifice", "storm", "harmonizer", "battlecrier"),
@@ -280,6 +282,18 @@ def style_overrides(path: Optional[str] = None) -> dict:
         return {str(k).lower(): str(v).lower() for k, v in d.items() if str(v).lower() in STYLES}
     except (OSError, ValueError, AttributeError):
         return {}
+
+
+def save_style_overrides(changes: dict, path: Optional[str] = None) -> None:
+    """Keep the styles picked in the Deck styles window ("" goes back to the guess)."""
+    import os
+    from .. import paths
+    path = path or os.path.join(paths.data_dir(), "tracker", "deck_styles.json")
+    now = {**style_overrides(path), **{k.lower(): v for k, v in changes.items()}}
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".tmp", "w", encoding="utf-8") as fh:
+        json.dump({k: v for k, v in sorted(now.items()) if v in STYLES}, fh, indent=1)
+    os.replace(path + ".tmp", path)
 
 
 def deck_style(name: str, overrides: Optional[dict] = None) -> str:

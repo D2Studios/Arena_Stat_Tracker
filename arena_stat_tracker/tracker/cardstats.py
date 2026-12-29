@@ -212,7 +212,7 @@ CSS = """
 .key i,.key b,.key u{display:inline-block;vertical-align:middle;margin:0 5px 0 12px}
 .key i{width:22px;height:6px;border-radius:3px;background:#5b7fb8}.key b{width:10px;height:10px;border-radius:50%;background:#fff}
 .key u{width:2px;height:16px;background:#f0b35a}.key i:first-child{margin-left:0}
-.carddeck{display:flex;flex-direction:column;gap:18px}
+.onedeck{scroll-margin-top:110px}
 .cards tbody th{white-space:normal;min-width:150px}
 """
 
@@ -220,9 +220,11 @@ CSS = """
 JS = """
 const cardDeck=(d)=>{document.querySelectorAll('.cardpick').forEach(s=>{
 if([...s.options].some(o=>o.value===d))s.value=d;
-s.closest('.gt').querySelectorAll('.carddeck').forEach(c=>c.hidden=c.dataset.deck!==s.value);});};
+(s.closest('.scope')||s.closest('.gt')).querySelectorAll('.carddeck').forEach(c=>c.hidden=c.dataset.deck!==s.value);});};
 document.querySelectorAll('.cardpick').forEach(s=>s.addEventListener('change',()=>{cardDeck(s.value);
 sessionStorage.setItem('cardDeck',s.value)}));
+document.querySelectorAll('.deckgo').forEach(b=>b.addEventListener('click',()=>{const d=b.dataset.deck;cardDeck(d);
+sessionStorage.setItem('cardDeck',d);b.closest('.gt').querySelector('.onedeck').scrollIntoView();}));
 cardDeck(sessionStorage.getItem('cardDeck'));
 """
 
