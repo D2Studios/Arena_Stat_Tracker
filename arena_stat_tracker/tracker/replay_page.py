@@ -10,6 +10,7 @@ from __future__ import annotations
 import html
 
 from . import FAN_NOTICE
+from .settings_page import SAVED_JS
 
 CSS = """
 *{box-sizing:border-box}html,body{height:100%}
@@ -422,7 +423,7 @@ async function makeVideo(){
     const a=el('a'),url=URL.createObjectURL(blob);
     a.href=url;a.download='arena-replay-'+new Date(R.ms||Date.now()).toISOString().slice(0,10)+(c.shape==='tall'?'-tall':'')+(blob.type.includes('mp4')?'.mp4':'.webm');
     document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
-    $('vstatus').textContent='Saved to your Downloads folder as '+a.download+' ('+(blob.size/1e6).toFixed(1)+' MB).';
+    $('vstatus').textContent=savedText(a.download,' ('+(blob.size/1e6).toFixed(1)+' MB)');
   }catch(e){$('vstatus').textContent='The video could not be made: '+e.message}
   finally{$('vmake').disabled=false;rec=null}
 }
@@ -470,4 +471,4 @@ BODY = """
 
 def render() -> str:
     return (f'<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>Replay</title><style>{CSS}</style></head>\n'
-            f'<body>{BODY % html.escape(FAN_NOTICE)}<script>{JS}</script></body></html>\n')
+            f'<body>{BODY % html.escape(FAN_NOTICE)}<script>{SAVED_JS}{JS}</script></body></html>\n')

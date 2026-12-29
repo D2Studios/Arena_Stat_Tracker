@@ -40,6 +40,10 @@ $running = @(Get-Process ArenaStatTracker -ErrorAction SilentlyContinue)
 Write-Host "Processes: $($running.Count)"
 if (Test-Path $data) { Get-ChildItem $data -Recurse -File | ForEach-Object { Write-Host "  $($_.FullName) $($_.Length)" } }
 Get-Content "$data\tracker.log", "$data\watch.log" -ErrorAction SilentlyContinue
+for ($i = 0; $i -lt 50 -and -not (Select-String -Path "$data\tracker.log" -Pattern "window: " -Quiet -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }
+Get-Content "$data\tracker.log" -ErrorAction SilentlyContinue
+if (-not (Select-String -Path "$data\tracker.log" -Pattern "window: the stats page is up in the app" -Quiet -ErrorAction SilentlyContinue)) { throw "the stats page didn't come up in the app's window" }
+$running = @(Get-Process ArenaStatTracker -ErrorAction SilentlyContinue)
 if ($running.Count -lt 2) { throw "expected the window and its watcher to be running" }
 if (-not (Test-Path $page)) { throw "other programs can't see the stats page at $page" }
 if (-not (Test-Path "$data\tracker\deck_styles.json")) { throw "the regular version's stats weren't copied" }

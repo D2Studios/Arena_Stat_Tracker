@@ -15,7 +15,7 @@ import os
 import sqlite3
 from typing import Optional
 
-from . import FAN_NOTICE, cardstats, db, export, forecast, highlights, insights, replays, statcard, versions, whatif
+from . import FAN_NOTICE, cardstats, db, export, forecast, highlights, insights, replays, settings_page, statcard, versions, whatif
 from ..gametypes import is_standard
 from ..guesser.guess import OFF_META, OFF_META_JACE
 from .history import match_rows
@@ -375,6 +375,7 @@ h1{margin:0;font-size:28px;color:#fff}h2{margin:0;font-size:16px;font-weight:600
 .pills{display:flex;gap:8px;flex-wrap:wrap}
 .filters{position:sticky;top:0;z-index:5;background:#0d121b;margin:0 -32px;padding:16px 32px 12px;border-bottom:1px solid #1e2736;display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between;align-items:center}
 main:has(>.filters[hidden]){padding-top:24px}
+.filters.off{display:none}main:has(>.filters.off){padding-top:24px}
 .filters button:disabled{opacity:.4;cursor:default}
 #fnote{flex-basis:100%}#fnote:empty{display:none}
 .link{all:unset;cursor:pointer;color:#7fb0ff}.link:hover{color:#a9c9ff}.link:focus-visible{outline:2px solid #7fb0ff}
@@ -425,6 +426,7 @@ document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current'
 // The buttons stay in place on every page; the ones that can't change this page are greyed out.
 const sec=document.getElementById(id),T=!sec.querySelector('.gt'),P=!sec.querySelector('.scope');
 document.querySelectorAll('.gtb').forEach(b=>b.disabled=T);document.querySelectorAll('.pill').forEach(b=>b.disabled=P);
+document.querySelector('.filters').classList.toggle('off',id==='settings'||id==='stream');
 document.getElementById('fnote').textContent=T&&P?"These buttons don't change this page.":P?"The time buttons don't change this page.":'';};
 const now={gt:'all',scope:'all'};let page=+sessionStorage.getItem('page')||0;
 // The match list is one table, filtered here and shown a page at a time.
@@ -452,7 +454,7 @@ b.addEventListener('click',()=>{const open=b.getAttribute('aria-expanded')!=='tr
 m.after(b);set(!!sessionStorage.getItem(key));});
 // The welcome shows once ever: this tab keeps it through the page's own reloads until Got it or another page is picked.
 const welcome=document.querySelector('.welcome'),bye=()=>{welcome.hidden=true;sessionStorage.removeItem('welcome')};
-try{if(!localStorage.getItem('welcomed')){localStorage.setItem('welcomed','1');sessionStorage.setItem('welcome','1')}
+try{if(location.search==='?known')localStorage.setItem('welcomed','1');if(!localStorage.getItem('welcomed')){localStorage.setItem('welcomed','1');sessionStorage.setItem('welcome','1')}
 welcome.hidden=!sessionStorage.getItem('welcome')}catch(e){}
 welcome.querySelector('button').addEventListener('click',bye);
 document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.s!=='overview')bye();show(b.dataset.s);
@@ -461,8 +463,8 @@ document.querySelectorAll('.pill').forEach(b=>b.addEventListener('click',()=>{pa
 sessionStorage.setItem('page',0);sessionStorage.setItem('scope',b.dataset.scope)}));
 document.querySelectorAll('.gtb').forEach(b=>b.addEventListener('click',()=>{page=0;gtype(b.dataset.gt);
 sessionStorage.setItem('page',0);sessionStorage.setItem('gt',b.dataset.gt)}));
-// Pick up new games every minute, but never while something is being typed or picked.
-setInterval(()=>{const a=document.activeElement;if(!(a&&a.closest('input,select,textarea,.wi')))location.reload()},60000);
+// Pick up new games every minute, but never while something is being typed or picked, on the Settings and Stream overlay pages or during a job.
+setInterval(()=>{const a=document.activeElement;if(!window.appBusy&&document.getElementById('settings').hidden&&document.getElementById('stream').hidden&&!(a&&a.closest('input,select,textarea,.wi')))location.reload()},60000);
 gtype(sessionStorage.getItem('gt')||'all');show(sessionStorage.getItem('s')||'overview');scope(sessionStorage.getItem('scope')||'all');
 """
 
@@ -773,7 +775,8 @@ def _welcome() -> str:
 # Without these a new user never gets any stats, so they stay until the first match.
 SETUP = ('<div class="card"><h2>To get started</h2><ol class="steps"><li>In Arena, open Options (the gear), then Account, and tick '
          '<b>Detailed Logs (Plugin Support)</b>. Then restart Arena.</li><li>Keep the Arena Stat Tracker window open and play a match.</li>'
-         '<li>Your stats show up here a little after it ends. Already played today? Press <b>Read past games</b> in the tracker window.</li></ol></div>')
+         '<li>Your stats show up here a little after it ends. Already played today? <span class="inweb">Press <b>Read past games</b> in the tracker window.</span>'
+         '<button class="btn morebtn inapp" data-do="read_games">Read past games</button></li></ol></div>')
 
 
 def render_html(data: dict) -> str:
@@ -815,7 +818,10 @@ def render_html(data: dict) -> str:
     nav = ""
     for name, group in GROUPS:
         items = "".join(f'<button data-s="{k}">{E(v)}</button>' for k, v in group if k in shown)
+        items += settings_page.STREAM_NAV if name == "Share" else ""
         nav += (f'<div class="navh">{E(name)}</div>' if name and items else "") + items
+
+    nav += settings_page.NAV
 
     def section(sid: str, title: str, sub: str, body: str, extra: str = "") -> str:
         return (f'<section id="{sid}" hidden><div class="head"><div><h1>{E(title)}</h1><div class="sub">{sub}</div>'
@@ -823,7 +829,7 @@ def render_html(data: dict) -> str:
 
     overview = section("overview", "Overview",
                        f"Last game {E(_when(last))}." if last else "No games yet.",
-                       _welcome() + (by_type(overview_body) if played else SETUP))
+                       settings_page.meta_old("overview") + _welcome() + (by_type(overview_body) if played else SETUP))
 
     def _cell(d: dict) -> str:
         if not d["matches"]:
@@ -843,8 +849,8 @@ def render_html(data: dict) -> str:
             ["", "All these matches", sess_head],
             [[E(name), _cell(_get(hs["all"], k)), _cell(_get(hs["session"], k))] for name, k in lines])
             + '<div class="muted">Deck styles are guessed from the opponent deck\'s name (worked out from the cards they showed); '
-              'off-meta or unclear means it didn\'t match a known meta deck. A session is matches with no break over 2 hours. ' + _RATE + ' ' + _MANY + ' To change a deck\'s style, press '
-              'Deck styles in the tracker window.</div></div>')
+              'off-meta or unclear means it didn\'t match a known meta deck. A session is matches with no break over 2 hours. ' + _RATE + ' ' + _MANY + ' To change a deck\'s style, '
+              '<span class="inweb">press Deck styles in the tracker window.</span><span class="inapp">go to Settings.</span></div></div>')
         return stat_card + _repeats_card(v["repeats"])
     week = {r["match_id"] for r in data["parts"]["week"]["history"]}
     hist = section("history", "Match history", "Newest first.",
@@ -928,7 +934,7 @@ def render_html(data: dict) -> str:
     guess = section("guesser", "Deck guesser", "Called = its top guess was the right deck by the end of the opponent's 2nd turn.",
                     f'<div class="kpis">{_kpi("All time", gs(g["all"]), "games with a sure answer")}'
                     f'{_kpi("This week", gs(g["week"]), "games with a sure answer")}</div>'
-                    '<div class="muted">The guesser runs only while Deck guess is on in the tracker window.</div>')
+                    '<div class="muted">The guesser runs only while Deck guess is on in the tracker<span class="inweb"> window</span><span class="inapp">\'s Settings</span>.</div>')
     if store_package():
         guess = ""
 
@@ -951,24 +957,26 @@ def render_html(data: dict) -> str:
                          + (f', of which {om["jace"]} with a Jace planeswalker ({_rec(om["jace_record"])})' if om["jace"] else "")
                          + '.</div></div>')
         else:
-            meta_body = ('<div class="card muted">No meta list yet. Press <b>Update meta</b> in the tracker window to download the '
-                         'current Standard meta from a public deck website.</div>')
+            meta_body = ('<div class="card muted">No meta list yet. Press <b>Update meta</b> <span class="inweb">in the tracker window </span>to download the '
+                         'current Standard meta from a public deck website.<button class="btn morebtn inapp" data-do="update_meta">Update meta</button></div>')
         return meta_body
 
     meta_top = ""
     meta_sec = section("meta", "Meta", "The current Standard meta, and how you do against it.",
-                       meta_top + by_part("meta", meta_part))
+                       settings_page.meta_old("meta") + meta_top + by_part("meta", meta_part))
     allstats = section("allstats", "All stats", "The rest of your numbers: hands, mulligans, play and draw, and when you play. "
                        "Shuffle checks are on the Luck page.",
                        by_part("allstats", lambda v, *_: _all_html(v["all"])))
     share = section("statcard", "Stat card", "A picture of your week, season or year to post.", statcard.body(data["statcard"]))
+    app_stream = section("stream", "Stream overlay", "Your record, streak and rank on your stream.", settings_page.stream_body())
+    app_settings = section("settings", "Settings", "The app's own buttons and switches.", settings_page.body())
     built = data["built"].strftime("%b %d, %I:%M %p").replace(" 0", " ")
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Arena Stat Tracker</title><style>{CSS}{cardstats.CSS}{statcard.CSS}{versions.CSS}{insights.CSS}{whatif.CSS}{export.CSS}</style></head>
+<title>Arena Stat Tracker</title><style>{CSS}{cardstats.CSS}{statcard.CSS}{versions.CSS}{insights.CSS}{whatif.CSS}{export.CSS}{settings_page.CSS}</style><script>{settings_page.HEAD_JS}{settings_page.SAVED_JS}</script></head>
 <body><script>{export.COPY_JS}</script><div class="wrap"><nav aria-label="Dashboard sections"><div class="brand">Arena Stat Tracker</div>{nav}</nav>
-<main>{bar}{overview}{hist}{best}{rank}{decks}{cards}{swap}{meta_sec}{ins}{luck}{allstats}{lab}{guess}{share}{exp}
-<div class="foot">Private and free. Your games stay on this PC unless you turn on sharing. Updated {E(built)}.<br>{E(FAN_NOTICE)}</div></main></div><script>{JS}{cardstats.JS}{versions.JS}{export.JS}</script></body></html>
+<main>{bar}{settings_page.ALERT}{overview}{hist}{best}{rank}{decks}{cards}{swap}{meta_sec}{ins}{luck}{allstats}{lab}{guess}{share}{exp}{app_stream}{app_settings}
+<div class="foot">Private and free. Your games stay on this PC unless you turn on sharing. Updated {E(built)}.<br>{E(FAN_NOTICE)}</div></main></div><div id="appsay" class="inapp" role="status"></div><script>{JS}{cardstats.JS}{versions.JS}{export.JS}{settings_page.JS}</script></body></html>
 """
 
 

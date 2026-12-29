@@ -267,7 +267,7 @@ const redraw=()=>{keep();draw($('cardpic'));$('cstatus').textContent=''};
 const png=()=>new Promise((ok,no)=>$('cardpic').toBlob(b=>b?ok(b):no(new Error('no picture')),'image/png'));
 async function save(){try{const b=await png(),a=document.createElement('a'),u=URL.createObjectURL(b);
   a.href=u;a.download='arena-stats-'+$('cspan').value+($('cshape').value==='tall'?'-tall':'')+'.png';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);
-  $('cstatus').textContent='Saved to your Downloads folder as '+a.download+'.'}catch(e){$('cstatus').textContent='The picture could not be made: '+e.message}}
+  $('cstatus').textContent=savedText(a.download)}catch(e){$('cstatus').textContent='The picture could not be made: '+e.message}}
 async function copy(){try{await navigator.clipboard.write([new ClipboardItem({'image/png':png()})]);$('cstatus').textContent='Copied. Paste it into your post.'}
   catch(e){$('cstatus').textContent='This browser would not copy it. Use Save picture instead.'}}
 const names=D.types.filter(t=>Object.keys(t.cards).length).map(t=>[t.label,t.label]);

@@ -23,18 +23,23 @@ terms apply to it.
 |---|---|---|
 | Once a day, to check for updates (not in the Microsoft Store version, which the Store updates) | GitHub (`api.github.com`, `github.com`) | A normal web request for the latest release. No data about you or your games. |
 | When you press **Update meta** | MTGGoldfish (`www.mtggoldfish.com`) | Normal requests for its public Standard metagame and deck pages. No data about you or your games. |
-| When you watch a replay or save it as a video | Scryfall (`api.scryfall.com`, `cards.scryfall.io`) | The names and sets of the cards in that game, to get their pictures. Nothing about you, your opponent or the result. Your browser keeps the pictures for next time. |
+| When you watch a replay or save it as a video | Scryfall (`api.scryfall.com`, `cards.scryfall.io`) | The names and sets of the cards in that game, to get their pictures. Nothing about you, your opponent or the result. The app's window or your browser keeps the pictures for next time. |
 | Only if you turn on sharing (and if you then ask for a deletion) | The shuffle study's Google Form (`docs.google.com`) | Your shared games or the deletion request, as described below. |
 
-Everything else works offline. Your stats page and replays open in your web browser from files on your PC. The **Privacy**
-button opens this page on GitHub.
+Everything else works offline. Your stats page and replays are files on your PC, shown in the app's window (or in your web
+browser). **Privacy note** opens this page on GitHub.
+
+The app's window uses Microsoft Edge WebView2, which is part of Windows. Microsoft collects some diagnostic data about how
+WebView2 itself runs, such as crash reports, as [Microsoft describes](https://learn.microsoft.com/microsoft-edge/webview2/concepts/data-privacy).
+Windows Settings > Privacy & security > Diagnostics & feedback controls the optional part. The tracker adds nothing to it, and it
+turns off WebView2's check of page addresses (SmartScreen), since the window only opens the tracker's own files.
 
 Like any website, GitHub, MTGGoldfish, Scryfall and Google can see your IP address when the app
 contacts them.
 
 ## Sharing for the shuffle study (off unless you turn it on)
 
-**Sharing...** in the app opens a consent screen. Nothing is sent until you press
+**Settings** in the app has a card for this. Nothing is sent until you press
 **Share my games**.
 
 **Sent for each finished game, including the ones already saved on your PC when you turn it on:** your
@@ -51,7 +56,7 @@ your Arena account or your email.
 **Where it goes:** a Google Form owned by the study. Responses are kept in a Google Sheet that
 only the study can see. Combined results, never single players' games, may be published.
 
-**Turning it off:** press **Turn off** in the same screen to stop sending.
+**Turning it off:** press **Turn off** in the same place to stop sending.
 **Turn off and delete** also sends a delete request for your random id. The study then drops
 every game sent under that id from its data.
 
