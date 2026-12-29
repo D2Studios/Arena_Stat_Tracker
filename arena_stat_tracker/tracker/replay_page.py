@@ -97,7 +97,7 @@ function start(r){
   $('res').textContent=[{win:'Win',loss:'Loss',draw:'Draw'}[r.result],{1:'on the play',0:'on the draw'}[r.play],
     r.ms?new Date(r.ms).toLocaleString([], {dateStyle:'medium',timeStyle:'short'}):''].filter(Boolean).join(' · ');
   document.title=$('title').textContent;
-  $('seek').max=frames.length-1;buildLog();go(0);ready=pictures();
+  $('seek').max=frames.length-1;buildLog();go(frames[1]&&!frames[0].mh.length&&frames[1].mh.length?1:0);ready=pictures();
   // A highlight's link says where to start, and for Save video also where to stop.
   const q=new URLSearchParams(location.hash.split('&').slice(1).join('&'));
   if(q.has('from'))go(Math.max(0,turnStart(+q.get('from'))));

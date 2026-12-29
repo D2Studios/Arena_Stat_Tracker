@@ -433,7 +433,7 @@ const now={gt:'all',scope:'all'};let page=+sessionStorage.getItem('page')||0;
 // The match list is one table, filtered here and shown a page at a time.
 const PER=25,list=document.getElementById('matchlist'),find=document.getElementById('matchfind');
 const matches=()=>{if(!list)return;const rows=[...list.querySelectorAll('tbody tr')];
-const words=find.value.toLowerCase().split(' ').filter(Boolean),has=r=>{r.t=r.t||r.textContent.toLowerCase();return words.every(w=>r.t.includes(w))};
+const words=find.value.toLowerCase().split(' ').filter(Boolean),has=r=>{r.t=r.t||r.textContent.toLowerCase();return words.every(w=>/^[0-9]+$/.test(w)?r.t.split(/[^0-9:]+/).includes(w):r.t.includes(w))};      // "dec 29" is the day, not 9:29 AM
 const hit=rows.filter(r=>(now.gt==='all'||r.dataset.type===now.gt)&&(now.scope==='all'||r.dataset[now.scope]==='1')&&has(r));
 list.querySelector('.none').textContent=words.length?'No match has that. Try part of a deck name, or pick All time or another game type above.':'No matches of this kind yet. Pick All time or another game type above.';
 const last=Math.max(0,Math.ceil(hit.length/PER)-1);page=Math.max(0,Math.min(page,last));
