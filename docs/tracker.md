@@ -163,7 +163,7 @@ Only games with a replay count.
 
 ## Stream overlay
 
-**Stream overlay** in the app's Settings puts your record, streak and rank on your stream. Off until you turn it on.
+The app's **Stream overlay** page puts your record, streak and rank on your stream. Off until you turn it on.
 
 1. Press **Turn on**, then **Copy path**.
 2. In OBS add a **Browser** source, tick **Local file**, paste the path and type in the size the window shows.
@@ -234,7 +234,7 @@ Meta (MTGGoldfish meta share next to how often you faced each deck and your reco
 All stats has the rest: hands, mulligans, play and draw, and your record by hour and by day.
 
 - The app shows these pages in its own window, with a **Settings** page for its buttons and switches: Read past games, Update meta, deck
-  styles, the stream overlay, sharing and the data folder. On a PC without Microsoft's WebView2 (part of Windows 11 and nearly every
+  styles, sharing and the data folder. The stream overlay has its own page with an on/off switch, under Share. On a PC without Microsoft's WebView2 (part of Windows 11 and nearly every
   Windows 10), a small window has the buttons and the pages open in the browser. A source install needs `pip install -e .[app]` for the one window.
 - The menu is grouped (Games, Decks, Analysis, Share) and stays in place, and so do the time and game type buttons.
   Buttons that can't change a page are greyed out there. Deck versions, their comparison and the forecast are always all time.

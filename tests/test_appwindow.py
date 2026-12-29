@@ -12,7 +12,7 @@ def _api(tmp_path, monkeypatch):
 
 def test_settings_only_calls_what_the_app_offers():
     """Every button on the page has a method behind it, and nothing private is reachable."""
-    page = settings_page.body() + settings_page.JS + dashboard.SETUP
+    page = settings_page.body() + settings_page.stream_body() + settings_page.JS + dashboard.SETUP
     asked = set(re.findall(r'data-do="?(\w+)', page)) | set(re.findall(r"(?:run|api)\('(\w+)'", page))
     offered = {n for n in dir(appwindow.Api) if not n.startswith("_")}
     assert asked <= offered and "state" in asked and "read_games" in asked

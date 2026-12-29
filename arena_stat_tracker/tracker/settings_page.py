@@ -1,6 +1,6 @@
-"""The Settings page inside the app's window (appwindow.py).
+"""The Settings and Stream overlay pages inside the app's window (appwindow.py).
 
-It's part of the stats page, but a browser never shows it: a browser can't reach the app, so the
+They're part of the stats page, but a browser never shows them: a browser can't reach the app, so the
 buttons would do nothing there. In the app, the page's ``app`` class shows everything marked
 ``inapp`` and hides everything marked ``inweb``.
 """
@@ -34,6 +34,7 @@ html:not(.app) .inapp,html.app .inweb{display:none!important}
 @media (max-width:820px){.navfoot{position:static;margin:0;padding:0;border:0;display:flex;align-items:center}.navfoot button{width:auto}.navstate{padding:0 14px}}
 """
 
+STREAM_NAV = '<button data-s="stream" class="inapp">Stream overlay <span class="tag" id="streamon" hidden>On</span></button>'
 # Stays at the bottom of the menu, however short the window is.
 NAV = ('<div class="navfoot inapp"><button data-s="settings">Settings</button>'
        '<div class="navstate"><span class="dot" id="watchdot"></span><span id="watchtext">Starting...</span></div></div>')
@@ -65,14 +66,6 @@ def body() -> str:
         '<div class="setrow" id="s-styles"><select id="s-deck" aria-label="Opponent deck"></select>'
         f'<select id="s-style" aria-label="Style"><option value=""></option>{_options(STYLE_LABELS)}</select></div>'
         '<div class="muted" id="s-nodecks">No opponent decks with a known name yet. Play a few Standard matches first.</div></div>',
-
-        '<div class="card"><h2>Stream overlay</h2><div class="sub">Show your record, streak and rank on your stream. Only your own results are shown, never the '
-        'opponent. Keep this window open while you stream.</div>'
-        f'<div class="setrow">{_button("Turn on", "id=s-stream", True)}<span class="sub" id="s-streamstate"></span></div>'
-        f'<div class="setrow"><label>Record <select id="s-scope">{_options(SCOPES)}</select></label><label>Shape <select id="s-layout">{_options(LAYOUTS)}</select></label>'
-        '<label><input type="checkbox" id="s-ranked"> Count ranked matches only</label></div>'
-        '<div class="sub" id="s-how"></div><div class="setrow"><input class="pathbox" id="s-path" readonly aria-label="Path of the overlay page">'
-        f'{_button("Copy path", "id=s-copy")}{_button("Preview", "id=s-preview data-do=open_overlay")}{_button("Reset record", "id=s-reset")}</div></div>',
     ]
     if guesswin.available():
         cards.append('<div class="card"><h2>Deck guess</h2><div class="sub">A small window on top of Arena shows the opponent\'s likely deck during a game, from the cards '
@@ -89,6 +82,19 @@ def body() -> str:
         f'{_button("Open my stats in the browser", "data-do=open_browser")}</div></div>',
     ]
     return "".join(cards)
+
+
+def stream_body() -> str:
+    """The Stream overlay page: the switch, what it shows, then how to add it to OBS."""
+    return ('<div class="card"><div class="setrow">' + _button("Turn on", "id=s-stream", True) + '<span id="s-streamstate" class="sub" role="status"></span></div>'
+            '<div class="sub">Only your own results are shown, never the opponent. Keep this window open while you stream.</div></div>'
+            '<div class="card"><h2>What it shows</h2>'
+            f'<div class="setrow"><label>Record <select id="s-scope">{_options(SCOPES)}</select></label><label>Shape <select id="s-layout">{_options(LAYOUTS)}</select></label>'
+            '<label><input type="checkbox" id="s-ranked"> Count ranked matches only</label></div>'
+            f'<div class="setrow">{_button("Preview", "id=s-preview data-do=open_overlay")}{_button("Reset record", "id=s-reset")}</div></div>'
+            '<div class="card"><h2>Add it to OBS</h2><div class="sub" id="s-how"></div><div class="setrow">'
+            f'<input class="pathbox" id="s-path" readonly aria-label="Path of the overlay page">{_button("Copy path", "id=s-copy")}</div>'
+            '<div class="muted">You only do this once. After that, the switch above shows and hides it on your stream.</div></div>')
 
 
 # At the top of the page, before anything is drawn. chrome.webview only exists inside WebView2.
@@ -123,7 +129,7 @@ const draw=()=>{
   if([...deck.options].map(o=>o.value).join('\n')!==names.join('\n')){deck.textContent='';names.forEach(n=>deck.add(new Option(n,n)));if(names.includes(was))deck.value=was}
   $('s-styles').hidden=!names.length;$('s-nodecks').hidden=!!names.length;style();
   const v=S.stream;$('s-stream').textContent=v.on?'Turn off':'Turn on';$('s-stream').classList.toggle('main',!v.on);
-  put('s-streamstate',v.on?'The overlay is on.':'The overlay is off.','sub');pick('s-scope',v.scope);pick('s-layout',v.layout);$('s-ranked').checked=v.ranked_only;
+  put('s-streamstate',v.on?'The overlay is on.':'The overlay is off.','sub');$('streamon').hidden=!v.on;pick('s-scope',v.scope);pick('s-layout',v.layout);$('s-ranked').checked=v.ranked_only;
   $('s-how').textContent=v.how;$('s-path').value=v.path;$('s-preview').disabled=!v.on;
   if($('s-guess')&&S.guess!==null){$('s-guess').textContent=S.guess?'Turn off':'Turn on';$('s-guess').classList.toggle('main',!S.guess);
     $('s-guesswin').hidden=!S.guess;put('s-guessstate',S.guess?'The deck guess is on.':'The deck guess is off.','sub')}
@@ -145,7 +151,7 @@ document.querySelectorAll('[data-do]').forEach(b=>b.addEventListener('click',asy
 $('s-deck').addEventListener('change',style);
 $('s-style').addEventListener('change',async()=>{if(await run('set_style',[$('s-deck').value,$('s-style').value],'Saving...'))stale=true});
 // The other pages were drawn before a style changed, so they're loaded again when one is opened.
-document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>{if(stale&&b.dataset.s!=='settings')location.reload()}));
+document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>{if(stale&&!['settings','stream'].includes(b.dataset.s))location.reload()}));
 const stream=c=>run('set_stream',[c],'');
 $('s-stream').addEventListener('click',()=>stream({on:!S.stream.on}));
 $('s-scope').addEventListener('change',e=>stream({scope:e.target.value}));$('s-layout').addEventListener('change',e=>stream({layout:e.target.value}));

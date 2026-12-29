@@ -426,7 +426,7 @@ document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current'
 // The buttons stay in place on every page; the ones that can't change this page are greyed out.
 const sec=document.getElementById(id),T=!sec.querySelector('.gt'),P=!sec.querySelector('.scope');
 document.querySelectorAll('.gtb').forEach(b=>b.disabled=T);document.querySelectorAll('.pill').forEach(b=>b.disabled=P);
-document.querySelector('.filters').classList.toggle('off',id==='settings');
+document.querySelector('.filters').classList.toggle('off',id==='settings'||id==='stream');
 document.getElementById('fnote').textContent=T&&P?"These buttons don't change this page.":P?"The time buttons don't change this page.":'';};
 const now={gt:'all',scope:'all'};let page=+sessionStorage.getItem('page')||0;
 // The match list is one table, filtered here and shown a page at a time.
@@ -463,8 +463,8 @@ document.querySelectorAll('.pill').forEach(b=>b.addEventListener('click',()=>{pa
 sessionStorage.setItem('page',0);sessionStorage.setItem('scope',b.dataset.scope)}));
 document.querySelectorAll('.gtb').forEach(b=>b.addEventListener('click',()=>{page=0;gtype(b.dataset.gt);
 sessionStorage.setItem('page',0);sessionStorage.setItem('gt',b.dataset.gt)}));
-// Pick up new games every minute, but never while something is being typed or picked, on the Settings page or during one of its jobs.
-setInterval(()=>{const a=document.activeElement;if(!window.appBusy&&document.getElementById('settings').hidden&&!(a&&a.closest('input,select,textarea,.wi')))location.reload()},60000);
+// Pick up new games every minute, but never while something is being typed or picked, on the Settings and Stream overlay pages or during a job.
+setInterval(()=>{const a=document.activeElement;if(!window.appBusy&&document.getElementById('settings').hidden&&document.getElementById('stream').hidden&&!(a&&a.closest('input,select,textarea,.wi')))location.reload()},60000);
 gtype(sessionStorage.getItem('gt')||'all');show(sessionStorage.getItem('s')||'overview');scope(sessionStorage.getItem('scope')||'all');
 """
 
@@ -818,6 +818,7 @@ def render_html(data: dict) -> str:
     nav = ""
     for name, group in GROUPS:
         items = "".join(f'<button data-s="{k}">{E(v)}</button>' for k, v in group if k in shown)
+        items += settings_page.STREAM_NAV if name == "Share" else ""
         nav += (f'<div class="navh">{E(name)}</div>' if name and items else "") + items
 
     nav += settings_page.NAV
@@ -967,13 +968,14 @@ def render_html(data: dict) -> str:
                        "Shuffle checks are on the Luck page.",
                        by_part("allstats", lambda v, *_: _all_html(v["all"])))
     share = section("statcard", "Stat card", "A picture of your week, season or year to post.", statcard.body(data["statcard"]))
+    app_stream = section("stream", "Stream overlay", "Your record, streak and rank on your stream.", settings_page.stream_body())
     app_settings = section("settings", "Settings", "The app's own buttons and switches.", settings_page.body())
     built = data["built"].strftime("%b %d, %I:%M %p").replace(" 0", " ")
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Arena Stat Tracker</title><style>{CSS}{cardstats.CSS}{statcard.CSS}{versions.CSS}{insights.CSS}{whatif.CSS}{export.CSS}{settings_page.CSS}</style><script>{settings_page.HEAD_JS}{settings_page.SAVED_JS}</script></head>
 <body><script>{export.COPY_JS}</script><div class="wrap"><nav aria-label="Dashboard sections"><div class="brand">Arena Stat Tracker</div>{nav}</nav>
-<main>{bar}{settings_page.ALERT}{overview}{hist}{best}{rank}{decks}{cards}{swap}{meta_sec}{ins}{luck}{allstats}{lab}{guess}{share}{exp}{app_settings}
+<main>{bar}{settings_page.ALERT}{overview}{hist}{best}{rank}{decks}{cards}{swap}{meta_sec}{ins}{luck}{allstats}{lab}{guess}{share}{exp}{app_stream}{app_settings}
 <div class="foot">Private and free. Your games stay on this PC unless you turn on sharing. Updated {E(built)}.<br>{E(FAN_NOTICE)}</div></main></div><div id="appsay" class="inapp" role="status"></div><script>{JS}{cardstats.JS}{versions.JS}{export.JS}{settings_page.JS}</script></body></html>
 """
 

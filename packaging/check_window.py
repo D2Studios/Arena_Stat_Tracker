@@ -70,10 +70,13 @@ def click_through(api) -> None:
         for button in page.locator("nav button:visible").all():
             button.click()
         assert page.is_visible("#settings"), "Settings isn't the last page in the menu"
+        page.click("nav [data-s=stream]")
         page.click("#s-stream")
         page.wait_for_function("document.getElementById('s-streamstate').textContent.includes('is on')")
+        page.wait_for_selector("#streamon:visible")
         page.click("#s-copy")
         page.wait_for_function("document.getElementById('appsay').textContent === 'Copied.'")
+        page.click("nav [data-s=settings]")
         page.click("#settings [data-do=open_folder]")
         page.click("#settings [data-do=read_games]")
         page.wait_for_function("document.getElementById('appsay').textContent.startsWith('Past games read')", timeout=60_000)

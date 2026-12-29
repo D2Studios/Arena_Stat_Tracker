@@ -62,7 +62,7 @@ The full source is here, and the Store package is built from it by the
 
 Start **Arena Stat Tracker**. It watches Arena's log while it runs (optionally from Windows
 startup) and adds each game to your stats when it ends. Everything is in one window: your stats, and a Settings
-page with Read past games (imports what's still in Arena's logs), Update meta, deck styles, the stream overlay,
+page with Read past games (imports what's still in Arena's logs), Update meta, deck styles,
 sharing, the data folder and the live deck guess (not in the Microsoft Store version).
 
 ## Updates
