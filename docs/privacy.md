@@ -22,9 +22,12 @@ terms apply to it.
 | When | Where | What is sent |
 |---|---|---|
 | Once a day, to check for updates (not in the Microsoft Store version, which the Store updates) | GitHub (`api.github.com`, `github.com`) | A normal web request for the latest release. No data about you or your games. |
-| When you press **Update meta**, or (not in the Microsoft Store version) when the deck guess is on and its saved meta is over 3 days old | MTGGoldfish (`www.mtggoldfish.com`) | A normal request for the public Standard metagame page. No data about you or your games. |
-| When you watch a replay | Scryfall (`api.scryfall.com`, `cards.scryfall.io`) | The names and sets of the cards in that game, to get their pictures. Nothing about you, your opponent or the result. Your browser keeps the pictures for next time. |
-| Only if you turn on sharing | The shuffle study's Google Form (`docs.google.com`) | Your shared games, as described below. |
+| When you press **Update meta** | MTGGoldfish (`www.mtggoldfish.com`) | Normal requests for its public Standard metagame and deck pages. No data about you or your games. |
+| When you watch a replay or save it as a video | Scryfall (`api.scryfall.com`, `cards.scryfall.io`) | The names and sets of the cards in that game, to get their pictures. Nothing about you, your opponent or the result. Your browser keeps the pictures for next time. |
+| Only if you turn on sharing (and if you then ask for a deletion) | The shuffle study's Google Form (`docs.google.com`) | Your shared games or the deletion request, as described below. |
+
+Everything else works offline. Your stats page and replays open in your web browser from files on your PC. The **Privacy**
+button opens this page on GitHub.
 
 Like any website, GitHub, MTGGoldfish, Scryfall and Google can see your IP address when the app
 contacts them.
@@ -34,8 +37,8 @@ contacts them.
 **Sharing...** in the app opens a consent screen. Nothing is sent until you press
 **Share my games**.
 
-**Sent for each finished game:** your deck's cards, opening hands and mulligans, the cards you
-drew and when, play or draw, the result, the queue, your rank, the number of turns and when
+**Sent for each finished game, including the ones already saved on your PC when you turn it on:** your
+deck's cards, opening hands and mulligans, the cards you drew or that moved in your library and when, play or draw, the result, the queue, your rank, the number of turns and when
 the game started.
 
 **Never sent:** your Arena name or account id, opponents' names, deck names, Arena's match

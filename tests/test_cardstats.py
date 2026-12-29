@@ -99,7 +99,7 @@ def test_dashboard_section_per_deck():
     assert 'id="cards"' in page and "Bolt &lt;3" in page and "Bolt <3" not in page
     assert 'data-deck="Bears">' in page and 'data-deck="Cats &quot;R&quot; us" hidden>' in page
     assert "Likely range" in page and "Drawn in fewer than 20 games" in page
-    assert "No finished games with a known deck yet" in render_html(build_data(db.connect(":memory:"), card_info=info))
+    assert "After a few games with a deck" in render_html(build_data(db.connect(":memory:"), card_info=info))
 
 
 def test_cli_cards_view(tmp_path, monkeypatch, capsys):

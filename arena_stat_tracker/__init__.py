@@ -1,3 +1,3 @@
 """Arena Stat Tracker: a private stat tracker for your own Magic: The Gathering Arena games."""
 
-__version__ = "0.10.0"
+__version__ = "0.11.0"

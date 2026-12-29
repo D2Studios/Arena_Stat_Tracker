@@ -4,7 +4,7 @@ A small window that checks your setup (Arena log found, Detailed Logs on), keeps
 watcher running in the background while it's open, and opens your stats dashboard. No play
 advice and no Claude. The opponent deck guess is off unless you turn on its switch (see
 guesswin.py), and the Microsoft Store version leaves it out. Your games stay on
-this PC unless you turn on sharing for the shuffle study (off by default; see share.py). The other web request is the Update meta
+this PC unless you turn on sharing for the shuffle study (off by default; see share.py). The app's other web requests are the Update meta
 button, which downloads the public Standard meta from MTGGoldfish, and a daily check of this
 app's GitHub releases page for updates (see update.py).
 
@@ -103,11 +103,16 @@ def build_dashboard(update: bool = False) -> str:
         conn.close()
 
 
+class MetaError(Exception):
+    pass
+
+
 def update_meta() -> None:
-    """Download the current Standard meta from MTGGoldfish (the only web request the app makes,
-    and only when you press Update meta)."""
+    """Download the current Standard meta from MTGGoldfish (only when you press Update meta).
+    docs/privacy.md lists every web request the app makes."""
     from ..guesser.cli import main as deck_main
-    deck_main(["update"])
+    if deck_main(["update"]):           # the reason is in tracker.log
+        raise MetaError("the deck website could not be read. Check your internet connection, or try again later")
 
 
 def open_file(path: str) -> None:
@@ -148,7 +153,7 @@ def run_window(minimized: bool = False) -> int:
     font = ("Segoe UI", 10)
     tk.Label(root, text="Arena Stat Tracker", bg=BG, fg="#ffffff", font=("Segoe UI", 16, "bold")).pack(
         anchor="w", padx=20, pady=(18, 2))
-    tk.Label(root, text="Private and free. Your stats stay on this PC.", bg=BG, fg=MUTED, font=font).pack(
+    tk.Label(root, text="Watch your games again, check what's luck, and keep your stats on this PC.", bg=BG, fg=MUTED, font=font).pack(
         anchor="w", padx=20)
     box = tk.Frame(root, bg=CARD, padx=16, pady=12)
     box.pack(fill="x", padx=20, pady=14)
@@ -156,8 +161,9 @@ def run_window(minimized: bool = False) -> int:
              for k in ("log", "detailed", "games", "watcher", "share", "version")}
     for w in lines.values():
         w.pack(fill="x", pady=2)
-    buttons = tk.Frame(root, bg=BG)
-    buttons.pack(fill="x", padx=20, pady=(0, 18))
+    buttons, more = tk.Frame(root, bg=BG), tk.Frame(root, bg=BG)
+    buttons.pack(fill="x", padx=20, pady=(0, 8))
+    more.pack(fill="x", padx=20, pady=(0, 18))
     status = tk.Label(root, text="", bg=BG, fg=MUTED, font=font, anchor="w")
     status.pack(fill="x", padx=20, pady=(0, 12))
     small = ("Segoe UI", 8)
@@ -201,13 +207,15 @@ def run_window(minimized: bool = False) -> int:
             try:
                 path = job()
                 msg = done_text
+            except MetaError as exc:
+                path, msg = None, f"Meta not updated: {exc}."
             except Exception as exc:
                 path, msg = None, f"Something went wrong: {type(exc).__name__}: {exc}"[:120]
             root.after(0, lambda: (status.config(text=msg), then_open and path and open_file(path)))
         threading.Thread(target=run, daemon=True).start()
 
-    def btn(text, cmd, primary=False):
-        b = tk.Button(buttons, text=text, command=cmd, font=font, relief="flat", padx=14, pady=8, cursor="hand2",
+    def btn(text, cmd, primary=False, row=None):
+        b = tk.Button(row or buttons, text=text, command=cmd, font=font, relief="flat", padx=14, pady=8, cursor="hand2",
                       bg=BLUE if primary else CARD, fg="#ffffff", activebackground="#3a72d6",
                       activeforeground="#ffffff")
         b.pack(side="left", padx=(0, 8))
@@ -217,11 +225,13 @@ def run_window(minimized: bool = False) -> int:
     btn("Read past games", lambda: in_background(lambda: build_dashboard(update=True),
                                                  "Past games read. Dashboard updated.", True))
     btn("Update meta", lambda: in_background(lambda: (update_meta(), build_dashboard())[1],
-                                             "Meta updated from MTGGoldfish. Dashboard updated.", True))
-    btn("Data folder", lambda: open_file(paths.data_dir()))
-    btn("Sharing...", lambda: sharing_dialog(root, font, status, refresh))
-    btn("Stream overlay...", lambda: stream.open_dialog(root, font, overlay.tick, open_file))
-    guess_btn = btn("Deck guess: off", lambda: toggle_guess()) if guesswin.available() else None
+                                             "Meta updated. Dashboard updated.", True))
+    btn("Deck styles...", lambda: styles_dialog(
+        root, font, lambda: in_background(build_dashboard, "Deck styles saved. Your stats page shows them within a minute.", False)))
+    btn("Sharing...", lambda: sharing_dialog(root, font, status, refresh), row=more)
+    btn("Stream overlay...", lambda: stream.open_dialog(root, font, overlay.tick, open_file), row=more)
+    btn("Data folder", lambda: open_file(paths.data_dir()), row=more)
+    guess_btn = btn("Deck guess: off", lambda: toggle_guess(), row=more) if guesswin.available() else None
     guess_win: list = [None]
 
     def show_guess_window() -> None:
@@ -408,6 +418,74 @@ def sharing_dialog(root, font, status, refresh) -> None:
         b("Close", win.destroy)
     else:
         b("Close", win.destroy)
+
+
+def met_decks() -> list[str]:
+    """The named opponent decks you've met, most met first."""
+    from collections import Counter
+    from . import db
+    from .history import match_rows
+    from .stats import known_deck
+    conn = db.connect()
+    try:
+        return [d for d, _ in Counter(known_deck(r["opp_deck"]) for r in match_rows(conn)).most_common() if d]
+    finally:
+        conn.close()
+
+
+def styles_dialog(root, font, saved) -> None:
+    """The "Deck styles..." window: say whether an opponent deck is control, aggro, combo or midrange."""
+    import tkinter as tk
+    from tkinter import ttk
+    from .stats import STYLE_LABELS, deck_style, save_style_overrides, style_overrides
+    win = tk.Toplevel(root)
+    win.title("Deck styles")
+    win.configure(bg=BG)
+    win.transient(root)
+    win.resizable(False, False)
+    tk.Label(win, text="Match history shows your win rate against each style of deck. The style is guessed from the deck's name. "
+                       "If a guess is wrong, pick the deck and the right style.",
+             bg=BG, fg=FG, font=font, justify="left", anchor="w", wraplength=440).pack(fill="x", padx=20, pady=(18, 10))
+    decks = met_decks()
+    changed: dict[str, str] = {}
+    GUESS = "guess"             # not "": Tk draws every choice as half picked for an empty value
+    if decks:
+        have = style_overrides()
+        box = tk.Frame(win, bg=CARD, padx=16, pady=12)
+        box.pack(fill="x", padx=20)
+        deck, style = tk.StringVar(win, decks[0]), tk.StringVar(win)
+        pick = ttk.Combobox(box, textvariable=deck, values=decks, state="readonly", width=40, font=font)
+        pick.pack(anchor="w", pady=(0, 8))
+
+        def show(_event=None) -> None:
+            d = deck.get()
+            style.set(changed.get(d, have.get(d.lower(), "")) or GUESS)
+            guess.config(text=f"Guess from the name ({STYLE_LABELS[deck_style(d)]})")
+
+        def choose() -> None:
+            changed[deck.get()] = "" if style.get() == GUESS else style.get()
+        look = dict(variable=style, command=choose, bg=CARD, fg=FG, selectcolor=BG, activebackground=CARD,
+                    activeforeground="#ffffff", font=font, highlightthickness=0)
+        guess = tk.Radiobutton(box, value=GUESS, **look)
+        guess.pack(anchor="w")
+        for value, name in STYLE_LABELS.items():
+            tk.Radiobutton(box, text=name, value=value, **look).pack(anchor="w")
+        pick.bind("<<ComboboxSelected>>", show)
+        show()
+    else:
+        tk.Label(win, text="No opponent decks with a known name yet. Play a few Standard matches first.",
+                 bg=BG, fg=MUTED, font=font, anchor="w").pack(fill="x", padx=20)
+
+    def save() -> None:
+        if changed:
+            save_style_overrides(changed)
+            saved()
+        win.destroy()
+    row = tk.Frame(win, bg=BG)
+    row.pack(fill="x", padx=20, pady=(12, 18))
+    for text, cmd, main_one in ([("Save", save, True), ("Cancel", win.destroy, False)] if decks else [("Close", win.destroy, False)]):
+        tk.Button(row, text=text, command=cmd, font=font, relief="flat", padx=12, pady=7, cursor="hand2", fg="#ffffff",
+                  bg=BLUE if main_one else CARD, activebackground="#3a72d6", activeforeground="#ffffff").pack(side="left", padx=(0, 8))
 
 
 def _quiet(job) -> None:
