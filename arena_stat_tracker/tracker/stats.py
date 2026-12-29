@@ -293,7 +293,7 @@ def save_style_overrides(changes: dict, path: Optional[str] = None) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path + ".tmp", "w", encoding="utf-8") as fh:
         json.dump({k: v for k, v in sorted(now.items()) if v in STYLES}, fh, indent=1)
-    os.replace(path + ".tmp", path)
+    paths.replace_file(path + ".tmp", path)
 
 
 def deck_style(name: str, overrides: Optional[dict] = None) -> str:

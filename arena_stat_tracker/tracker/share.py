@@ -83,7 +83,7 @@ def save(s: dict, path: Optional[str] = None) -> None:
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as fh:
         json.dump(s, fh, indent=1)
-    os.replace(tmp, path)
+    paths.replace_file(tmp, path)
 
 
 def inbox() -> dict:

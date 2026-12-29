@@ -28,9 +28,7 @@ $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
 if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
 & $iscc "/DAppVersion=$version" packaging\installer.iss
 $setup = Get-Item "packaging\Output\ArenaStatTracker-Setup-$version.exe"
-# Same installer under the old name, so apps from before the rename (0.6.4 and older) find the update.
-$legacy = Copy-Item $setup.FullName "packaging\Output\MTGBotTracker-Setup-$version.exe" -PassThru
 $exe = Get-Item packaging\dist\ArenaStatTracker\ArenaStatTracker.exe
-($setup, $legacy, $exe) | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name } |
+($setup, $exe) | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name } |
     Set-Content packaging\Output\SHA256SUMS.txt
 Get-Content packaging\Output\SHA256SUMS.txt

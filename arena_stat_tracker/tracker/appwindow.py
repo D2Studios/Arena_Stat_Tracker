@@ -9,6 +9,7 @@ without WebView2, or where the page doesn't come up, gets the small window and t
 
 from __future__ import annotations
 
+import faulthandler
 import os
 import subprocess
 import sys
@@ -18,11 +19,11 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from .. import paths
-from . import PRIVACY_URL, guesswin, share, startup, stream, update, winstate
+from . import PRIVACY_URL, share, startup, stream, update, winstate
 
 TITLE = "Arena Stat Tracker"
 SIZE, MIN_SIZE = (1240, 860), (760, 480)
-WAIT_S = 40             # the page answers within a second or two; after this the browser is used
+WAIT_S = 60             # the page answers within a second or two; after this the browser is used
 # Microsoft's registry key for the WebView2 Runtime (learn.microsoft.com, "Distribute your app and the WebView2 Runtime")
 RUNTIME = r"Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 
@@ -79,15 +80,16 @@ class Api:
 
     def __init__(self) -> None:
         self._watcher: Optional[subprocess.Popen] = None
-        self._guess: Optional[subprocess.Popen] = None
         self._overlay = stream.Updater()
         self._overlay_lock, self._job_lock = threading.Lock(), threading.Lock()
         self._job = ""
         self._release: Optional[update.Release] = None
         self._ready = threading.Event()
+        self._begun = time.monotonic()
         self._closed = threading.Event()
         self._close: Callable[[], None] = lambda: None
         self._tray = None           # tray.Tray once the window is up
+        self._window = None         # pywebview's window, for its file dialogs
 
     # ---------------- what Settings shows ----------------
     def state(self) -> dict:
@@ -102,7 +104,6 @@ class Api:
             "update": ({"version": self._release.version, "install": update.can_self_update()} if self._release else None),
             "sharing": {"available": share.available(), "on": bool(sharing.get("enabled")), "sent": len(sharing.get("sent", []))},
             "stream": {**overlay, "path": stream.page_path(), "how": stream.HOW_TO.format(w=w, h=h)},
-            "guess": guesswin.guess_enabled() if guesswin.available() else None,
             "styles": self._styles(), "meta_days": _meta_days(),
             "keep": keep_tracking(), "startup": startup.state(),
         }
@@ -132,6 +133,38 @@ class Api:
             return {"ok": False, "text": "That isn't a deck style."}
         return self._run("Saving", lambda: (save_style_overrides({str(deck): style}), build_dashboard()), "Saved.")
 
+    def make_backup(self) -> dict:
+        from . import backup
+        said = [""]
+
+        def go() -> None:
+            path = backup.ask_where(self._window, save=True)
+            if path:
+                said[0] = f"Backed up {backup.count(backup.make(path))} to {os.path.basename(path)}."
+        r = self._run("Backing up", go, "")
+        return {**r, "text": r["text"] or said[0]}
+
+    def restore_backup(self) -> dict:
+        from . import backup
+        from .app import build_dashboard
+        said = [""]
+
+        def go() -> None:
+            path = backup.ask_where(self._window, save=False)
+            if not path:
+                return
+            watching = _running(self._watcher)
+            _stop(self._watcher)        # it saves games in the same files
+            try:
+                added = backup.restore(path)
+                build_dashboard()
+            finally:
+                if watching:
+                    self._start_watcher()
+            said[0] = f"Restored. {backup.count(added, 'new game')} added." if added else "Restored. Every game in it was already here."
+        r = self._run("Restoring a backup", go, "")
+        return {"ok": r["ok"] and bool(said[0]), "text": r["text"] or said[0]}
+
     def install_update(self) -> dict:
         rel = self._release
         if not rel:
@@ -146,6 +179,7 @@ class Api:
 
     def _run(self, name: str, job: Callable[[], object], done: str) -> dict:
         from .app import MetaError
+        from .backup import BackupError
         if not self._job_lock.acquire(blocking=False):
             return {"ok": False, "text": f"Still busy: {self._job.lower()}. Try again in a moment."}
         self._job = name
@@ -154,6 +188,10 @@ class Api:
             return {"ok": True, "text": done}
         except MetaError as exc:
             return {"ok": False, "text": f"Meta not updated: {exc}."}
+        except BackupError as exc:
+            return {"ok": False, "text": f"{exc}."}
+        except PermissionError:
+            return {"ok": False, "text": "Windows didn't allow that file. Pick another folder, or close the file if it's open."}
         except Exception as exc:
             return {"ok": False, "text": f"Something went wrong: {type(exc).__name__}: {exc}"[:160]}
         finally:
@@ -214,14 +252,6 @@ class Api:
         self._tick()
         return {"ok": True, "text": ""}
 
-    def set_guess(self, on: bool) -> dict:
-        if not guesswin.available():
-            return {"ok": False, "text": "The live deck guess isn't in this version."}
-        guesswin.set_guess_enabled(bool(on))
-        self._start_watcher()
-        self._show_guess(bool(on))
-        return {"ok": True, "text": ""}
-
     def set_keep(self, on: bool) -> dict:
         stream.save_app(keep_tracking=bool(on))
         if self._tray:
@@ -241,32 +271,16 @@ class Api:
         threading.Thread(target=self._close, daemon=True).start()
         return {"ok": True, "text": ""}
 
-    def show_guess(self) -> dict:
-        if guesswin.guess_enabled():
-            self._show_guess(True)
-        return {"ok": True, "text": ""}
-
     # ---------------- background work ----------------
     def _hello(self) -> None:
         if not self._ready.is_set():
-            print("window: the stats page is up in the app")
+            print(f"window: the stats page is up in the app ({time.monotonic() - self._begun:.0f} s)")
             self._ready.set()
 
     def _start_watcher(self) -> None:
         from .app import start_watcher
         _stop(self._watcher)
-        self._watcher = start_watcher(guesswin.guess_enabled())
-
-    def _show_guess(self, on: bool) -> None:
-        """The deck guess stays a small window of its own, since it sits on top of Arena."""
-        from .app import app_command
-        if not on:
-            _stop(self._guess)
-        elif not _running(self._guess):
-            try:
-                self._guess = subprocess.Popen(app_command("--guess-window"))
-            except OSError:
-                self._guess = None
+        self._watcher = start_watcher()
 
     def _tick(self) -> None:
         with self._overlay_lock:
@@ -274,8 +288,6 @@ class Api:
 
     def _start(self) -> None:
         self._start_watcher()
-        if guesswin.guess_enabled():
-            self._show_guess(True)
         threading.Thread(target=self._overlay_loop, daemon=True).start()
         if not update.store_package():
             threading.Thread(target=self._update_loop, daemon=True).start()
@@ -296,7 +308,6 @@ class Api:
     def _stop_all(self) -> None:
         self._closed.set()
         _stop(self._watcher)
-        _stop(self._guess)
 
 
 def keep_tracking() -> bool:
@@ -371,21 +382,31 @@ def run(minimized: bool = False, copy: Optional[winstate.OneCopy] = None, wait_s
 
     from . import tray
     from .app import build_dashboard
-    from .dashboard import dashboard_path
+    from .dashboard import dashboard_path, skip_welcome
     # The welcome is for new users: not for a PC that already had the stats page before this window.
     known = os.path.exists(dashboard_path()) and not os.path.isdir(storage_dir())
-    path = build_dashboard()
+    try:
+        path = build_dashboard()
+    except Exception as exc:
+        path = dashboard_path()
+        print(f"window: the stats page wasn't renewed ({type(exc).__name__}: {exc})")
+        if not os.path.exists(path):
+            raise
+    if known:
+        _quiet(lambda: skip_welcome(path))()
     os.makedirs(storage_dir(), exist_ok=True)
     webview.settings["ALLOW_DOWNLOADS"] = True          # Save video, Save picture and the CSV files
     webview.settings["ALLOW_FILE_URLS"] = False         # the page reads no other files, same as in a browser
     api = Api()
-    window = webview.create_window(TITLE, Path(path).absolute().as_uri() + ("?known" if known else ""), js_api=api,
+    window = webview.create_window(TITLE, Path(path).absolute().as_uri(), js_api=api,
                                    width=SIZE[0], height=window_height(), min_size=MIN_SIZE, minimized=minimized,
                                    background_color="#0D121B", text_select=True)
+    api._window = window
     failed: list[bool] = []
     broken = threading.Event()
 
     def background() -> None:
+        faulthandler.cancel_dump_traceback_later()
         api._start()
         if started:
             started(api)
@@ -419,6 +440,8 @@ def run(minimized: bool = False, copy: Optional[winstate.OneCopy] = None, wait_s
         while not api._closed.is_set():
             if copy.asked(500):
                 api._tray.open()
+            if copy.told_to_quit():
+                api._close()
     window.events.before_show += place
     window.events.shown += shown
     window.events.closing += lambda *_: _quiet(lambda: winstate.save_place(hwnd[0]))()

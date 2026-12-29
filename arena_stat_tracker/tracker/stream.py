@@ -5,8 +5,7 @@ two small files current in ``<data dir>\\tracker``: ``stream-overlay.html``, the
 ``stream-overlay.js``, the numbers the page reads again every two seconds. The record moves when a
 match ends and the rank when Arena reports it, a few seconds later.
 
-Only your own results are shown: nothing about the opponent, no deck guess and no play advice, so
-it's the same in the Microsoft Store version. No server and no web requests.
+Only your own results are shown: nothing about the opponent, and no play advice. No server and no web requests.
 """
 
 from __future__ import annotations
@@ -19,8 +18,8 @@ import time
 from pathlib import Path
 from typing import Optional
 
+from .. import paths
 from . import db
-from .guesswin import live_state_path, read_snapshot, settings_path
 from .history import match_rows
 from .stats import SESSION_GAP_MS, _wl, current_session
 
@@ -29,6 +28,23 @@ LAYOUTS = {"bar": "Wide bar", "card": "Small card"}
 SIZES = {"bar": (700, 110), "card": (270, 300)}         # browser source size to type into OBS
 DEFAULTS = {"on": False, "scope": "session", "ranked_only": False, "layout": "bar", "since_ms": 0}
 TICK_MS = 2000
+
+
+def settings_path() -> str:
+    return os.path.join(paths.data_dir(), "tracker", "app.json")
+
+
+def live_state_path() -> str:
+    return os.path.join(paths.data_dir(), "live_state.json")
+
+
+def read_snapshot() -> Optional[dict]:
+    try:
+        with open(live_state_path(), encoding="utf-8") as fh:
+            s = json.load(fh)
+        return s if isinstance(s, dict) else None
+    except (OSError, ValueError):
+        return None
 
 
 def page_path() -> str:
@@ -194,7 +210,7 @@ def _replace(path: str, text: str) -> None:
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as fh:
         fh.write(text)
-    os.replace(tmp, path)
+    paths.replace_file(tmp, path)
 
 
 def write(data: dict) -> None:

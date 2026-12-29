@@ -117,7 +117,7 @@ def read_rank(logs: Optional[list[str]] = None) -> Optional[dict]:
                 os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
                 with open(path + ".tmp", "w", encoding="utf-8") as fh:
                     json.dump(found, fh)
-                os.replace(path + ".tmp", path)
+                paths.replace_file(path + ".tmp", path)
             except OSError:
                 pass
         return found

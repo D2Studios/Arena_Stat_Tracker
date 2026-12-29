@@ -3,8 +3,7 @@
 One window with your stats, the app's buttons and its Settings (appwindow.py). While it's open it checks
 your setup (Arena log found, Detailed Logs on) and keeps the free log watcher running. Where Windows can't
 show the stats inside the app, a small window has the buttons and the stats open in the browser. No play
-advice and no Claude. The opponent deck guess is off unless you turn on its switch (see
-guesswin.py), and the Microsoft Store version leaves it out. Your games stay on
+advice, no live guess at the opponent's deck and no Claude. Your games stay on
 this PC unless you turn on sharing for the shuffle study (off by default; see share.py). The app's other web requests are the Update meta
 button, which downloads the public Standard meta from MTGGoldfish, and a daily check of this
 app's GitHub releases page for updates (see update.py).
@@ -23,7 +22,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 from .. import paths
-from . import FAN_NOTICE, PRIVACY_URL, guesswin, share, stream, update
+from . import FAN_NOTICE, PRIVACY_URL, share, stream, update
 
 ARENA_HELP = ("In Arena: Options (gear) > Account > tick \"Detailed Logs (Plugin Support)\", "
               "then restart Arena.")
@@ -78,16 +77,19 @@ def app_command(*args: str) -> list[str]:
     return [sys.executable, "-m", "arena_stat_tracker.tracker.app", *args]
 
 
-def watcher_command(guess: bool = False) -> list[str]:
-    return app_command("--watcher", *(["--guess"] if guess else []))
+def watcher_command() -> list[str]:
+    return app_command("--watcher")
 
 
-def start_watcher(guess: bool = False) -> Optional[subprocess.Popen]:
+START_S = 20            # a start that's stuck this long writes in tracker.log where
+
+
+def start_watcher() -> Optional[subprocess.Popen]:
     os.makedirs(paths.data_dir(), exist_ok=True)
     log = open(os.path.join(paths.data_dir(), "watch.log"), "a", encoding="utf-8")
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     try:
-        return subprocess.Popen(watcher_command(guess), stdout=log, stderr=subprocess.STDOUT, creationflags=flags)
+        return subprocess.Popen(watcher_command(), stdout=log, stderr=subprocess.STDOUT, creationflags=flags)
     except OSError:
         return None
 
@@ -161,6 +163,8 @@ def run_window(minimized: bool = False) -> int:
 
 def small_window(minimized: bool = False, copy=None) -> int:
     """Status and buttons only; the stats page opens in the browser."""
+    import faulthandler
+    faulthandler.cancel_dump_traceback_later()
     import tkinter as tk
     root = tk.Tk()
     root.title("Arena Stat Tracker")
@@ -248,40 +252,6 @@ def small_window(minimized: bool = False, copy=None) -> int:
     btn("Sharing...", lambda: sharing_dialog(root, font, status, refresh), row=more)
     btn("Stream overlay...", lambda: stream.open_dialog(root, font, overlay.tick, open_file), row=more)
     btn("Data folder", lambda: open_file(paths.data_dir()), row=more)
-    guess_btn = btn("Deck guess: off", lambda: toggle_guess(), row=more) if guesswin.available() else None
-    guess_win: list = [None]
-
-    def show_guess_window() -> None:
-        w = guess_win[0]
-        if w is None or not w.winfo_exists():
-            guess_win[0] = guesswin.open_window(root)
-        else:
-            w.deiconify()
-            w.lift()
-
-    def restart_watcher() -> None:
-        w = watcher[0]
-        if w is not None and w.poll() is None:
-            w.terminate()
-            try:
-                w.wait(timeout=5)
-            except Exception:
-                pass
-        watcher[0] = start_watcher(guesswin.guess_enabled())
-
-    def toggle_guess() -> None:
-        on = not guesswin.guess_enabled()
-        guesswin.set_guess_enabled(on)
-        guess_btn.config(text=f"Deck guess: {'on' if on else 'off'}")
-        restart_watcher()
-        if on:
-            show_guess_window()
-            status.config(text="Deck guess on: the small window shows the opponent's likely deck during games.")
-        else:
-            if guess_win[0] is not None and guess_win[0].winfo_exists():
-                guess_win[0].destroy()
-            status.config(text="Deck guess off.")
-
     def on_close() -> None:
         w = watcher[0]
         if w is not None and w.poll() is None:
@@ -337,10 +307,7 @@ def small_window(minimized: bool = False, copy=None) -> int:
             root.after(0, go)
         threading.Thread(target=run, daemon=True).start()
 
-    watcher[0] = start_watcher(guesswin.guess_enabled())
-    if guesswin.guess_enabled():
-        guess_btn.config(text="Deck guess: on")
-        show_guess_window()
+    watcher[0] = start_watcher()
     try:
         build_dashboard()        # so the watcher keeps it current after each game
     except Exception:
@@ -354,6 +321,9 @@ def small_window(minimized: bool = False, copy=None) -> int:
             root.deiconify()
             root.lift()
             root.focus_force()
+        if copy.told_to_quit():
+            on_close()
+            return
         root.after(500, answer_other_starts)
     if copy:
         answer_other_starts()
@@ -373,17 +343,6 @@ def write_sharing_example() -> str:
     with open(out, "w", encoding="utf-8") as fh:
         json.dump(sample, fh, indent=1)
     return out
-
-
-def guess_window() -> int:
-    """The deck guess in a program of its own, for the app's main window."""
-    import tkinter as tk
-    root = tk.Tk()
-    root.withdraw()
-    set_icon(root)
-    guesswin.open_window(root).protocol("WM_DELETE_WINDOW", root.destroy)
-    root.mainloop()
-    return 0
 
 
 def sharing_dialog(root, font, status, refresh) -> None:
@@ -557,16 +516,26 @@ def main(argv: Optional[list[str]] = None) -> int:
     _ensure_streams()
     if "--watcher" in argv:
         from ..logreader.cli import main as log_main
-        guess = "--guess" in argv and guesswin.available()
-        return log_main(["--offline", *(["--guess"] if guess else []), "watch", "--quiet"]) or 0
+        return log_main(["--offline", "watch", "--quiet"]) or 0
+    if "--quit" in argv:                # the uninstaller
+        from . import winstate
+        return 0 if winstate.ask_to_quit() else 1
     if "--startup" in argv:             # "on", "off" or nothing: the switch in Settings, for the build machine's check
         from . import startup
         want = argv[-1]
         print("startup is", startup.set_on(want == "on") if want in ("on", "off") else startup.state())
         return 0
-    if "--guess-window" in argv:
-        return guess_window() if guesswin.available() else 0
-    return run_window(minimized="--minimized" in argv)
+    import faulthandler
+    import traceback
+    try:
+        faulthandler.dump_traceback_later(START_S, file=sys.stderr)     # appwindow calls it off once it's under way
+    except (AttributeError, OSError, ValueError):
+        pass                            # no real file behind stderr
+    try:
+        return run_window(minimized="--minimized" in argv)
+    except Exception:
+        traceback.print_exc()           # or tracker.log never says why the app didn't open
+        raise
 
 
 if __name__ == "__main__":

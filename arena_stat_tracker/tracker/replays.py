@@ -75,7 +75,7 @@ def _write(path: str, text: str) -> None:
     tmp = f"{path}.{os.getpid()}.tmp"
     with open(tmp, "w", encoding="utf-8") as fh:
         fh.write(text)
-    os.replace(tmp, path)
+    paths.replace_file(tmp, path)
 
 
 def write_page() -> str:

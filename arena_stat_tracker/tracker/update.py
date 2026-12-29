@@ -109,9 +109,8 @@ def download(rel: Release, folder: Optional[str] = None, get: Callable[[str], by
 
 def store_package() -> bool:
     """True when running as the Microsoft Store (MSIX) app. The Store updates it, so the app
-    never checks GitHub or runs an installer then. The live deck guess is left out of it too
-    (see guesswin.available). build_msix.ps1 puts STORE_MARKER beside the exe; asking Windows is
-    the fallback."""
+    never checks GitHub or runs an installer then. build_msix.ps1 puts
+    STORE_MARKER beside the exe; asking Windows is the fallback."""
     if getattr(sys, "frozen", False) and os.path.exists(
             os.path.join(os.path.dirname(sys.executable), STORE_MARKER)):
         return True

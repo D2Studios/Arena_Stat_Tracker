@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import shutil
 import sys
+import time
 from typing import Optional
 
 
@@ -101,6 +102,20 @@ def adopt_installer_data() -> bool:
     except (OSError, shutil.Error):
         shutil.rmtree(tmp, ignore_errors=True)
         return False
+
+
+def replace_file(tmp: str, path: str, wait_s: float = 5) -> None:
+    """os.replace, but patient: Windows refuses while another program (a virus scanner, the browser, our own
+    watcher) has the file open for a moment."""
+    end = time.monotonic() + wait_s
+    while True:
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if time.monotonic() > end:
+                raise
+            time.sleep(0.1)
 
 
 def archive_dir() -> str:

@@ -230,7 +230,7 @@ arena-dashboard --no-open     # just write the page
 One self-contained HTML page (no server, no web requests): Overview (record, rank, play vs
 draw, land luck, your decks, rank by day, recent matches, top deck's matchups; filter All time /
 This week / Ranked only, and by game type), Match history, Decks (versions and every matchup), Card win rates, Rank, Luck,
-Meta (MTGGoldfish meta share next to how often you faced each deck and your record), Deck guesser (called by their turn 2).
+Meta (MTGGoldfish meta share next to how often you faced each deck and your record).
 All stats has the rest: hands, mulligans, play and draw, and your record by hour and by day.
 
 - Closing the window leaves the app running behind an icon by the clock, so games are still saved. Right-click the icon (or use Settings) to
@@ -242,6 +242,9 @@ All stats has the rest: hands, mulligans, play and draw, and your record by hour
   Buttons that can't change a page are greyed out there. Deck versions, their comparison and the forecast are always all time.
 - Match history shows 25 matches at a time, with a box to find a deck, an opponent's deck or a date. Other long tables have a "Show all" button.
 - Overview shows a short welcome the first time the page is opened, once per browser. The setup steps stay until the first match. Empty pages say what will fill them.
+- **Back up my stats** in Settings saves your games, decks, replays and settings to one .zip file. **Restore a backup** adds what's in it to the
+  stats on this PC: nothing here is removed, and a game in both places is kept once. The Microsoft Store version's data folder is deleted when
+  you uninstall it, so back up first. Arena's own logs aren't in the backup.
 - **Deck styles** in the app's Settings corrects a wrong style guess for an opponent deck (saved in `tracker\deck_styles.json`).
 Once the page exists, the watcher rebuilds it after each game, and the page reloads itself
 every minute, so an open tab stays current.

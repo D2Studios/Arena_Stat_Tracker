@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import html
 
-from . import guesswin, share
+from . import share
 from .stats import STYLE_LABELS
 from .stream import LAYOUTS, SCOPES
 from .update import store_package
@@ -79,17 +79,16 @@ def body() -> str:
         f'<select id="s-style" aria-label="Style"><option value=""></option>{_options(STYLE_LABELS)}</select></div>'
         '<div class="muted" id="s-nodecks">No opponent decks with a known name yet. Play a few Standard matches first.</div></div>',
     ]
-    if guesswin.available():
-        cards.append('<div class="card"><h2>Deck guess</h2><div class="sub">A small window on top of Arena shows the opponent\'s likely deck during a game, from the cards '
-                     f'they have shown.</div><div class="setrow">{_button("Turn on", "id=s-guess", True)}{_button("Show the window", "id=s-guesswin data-do=show_guess")}'
-                     '<span class="sub" id="s-guessstate"></span></div></div>')
     title, _, consent = share.CONSENT_TEXT.partition("\n\n")
     cards += [
         f'<div class="card"><h2>{E(title)}</h2><div class="sub" id="s-sharestate"></div><div class="sub consent">{E(consent)}</div><div class="setrow">'
         f'{_button("Share my games", "id=s-share")}{_button("Turn off", "id=s-unshare")}{_button("Turn off and delete", "id=s-delete")}'
         f'{_button("Show me an example", "data-do=sharing_example")}</div></div>',
 
-        '<div class="card"><h2>Your data</h2><div class="sub">Your games and settings are kept in a folder on this PC.</div>'
+        '<div class="card"><h2>Your data</h2><div class="sub">Your games and settings are kept in a folder on this PC. '
+        + ("<b>Uninstalling the app deletes them</b>, so make a backup first. " if store_package() else "")
+        + 'A backup is one file with your games, decks, replays and settings. Restoring it adds the games that are missing here and removes nothing.</div>'
+        f'<div class="setrow">{_button("Back up my stats", "data-do=make_backup", True)}{_button("Restore a backup", "data-do=restore_backup")}</div>'
         f'<div class="setrow">{_button("Data folder", "data-do=open_folder")}{_button("Privacy note", "data-do=open_privacy")}'
         f'{_button("Open my stats in the browser", "data-do=open_browser")}</div></div>',
     ]
@@ -120,7 +119,8 @@ JS = r"""
 (()=>{
 if(!document.documentElement.classList.contains('app'))return;
 const $=id=>document.getElementById(id),say=$('appsay');let S=null,stale=false,quiet=0;
-const tell=(t,keep)=>{say.textContent=t||'';clearTimeout(quiet);if(t&&!keep)quiet=setTimeout(()=>{say.textContent=''},8000)};
+let doing='';       // the longer job that's running: its message comes back after any other
+const tell=(t,keep)=>{say.textContent=t||doing;clearTimeout(quiet);if(t&&!keep)quiet=setTimeout(()=>{say.textContent=doing},8000)};
 const api=(name,...a)=>window.pywebview.api[name](...a);
 const put=(id,text,cls)=>{$(id).textContent=text;$(id).className=cls||''};
 const pick=(id,v)=>{if(document.activeElement!==$(id))$(id).value=v};
@@ -147,8 +147,6 @@ const draw=()=>{
   const v=S.stream;$('s-stream').textContent=v.on?'Turn off':'Turn on';$('s-stream').classList.toggle('main',!v.on);
   put('s-streamstate',v.on?'The overlay is on.':'The overlay is off.','sub');$('streamon').hidden=!v.on;pick('s-scope',v.scope);pick('s-layout',v.layout);$('s-ranked').checked=v.ranked_only;
   $('s-how').textContent=v.how;$('s-path').value=v.path;$('s-preview').disabled=!v.on;
-  if($('s-guess')&&S.guess!==null){$('s-guess').textContent=S.guess?'Turn off':'Turn on';$('s-guess').classList.toggle('main',!S.guess);
-    $('s-guesswin').hidden=!S.guess;put('s-guessstate',S.guess?'The deck guess is on.':'The deck guess is off.','sub')}
   const h=S.sharing;put('s-sharestate',!h.available?"Sharing isn't available in this version.":h.on?'Sharing is on. '+h.sent.toLocaleString()+' games sent so far.':'Sharing is off.','sub');
   $('s-share').hidden=h.on||!h.available;$('s-unshare').hidden=!h.on;$('s-delete').hidden=!h.sent;
 };
@@ -156,13 +154,14 @@ const load=async()=>{try{S=await api('state');draw()}catch(e){console.error('set
 // One press: say what's happening, run it, say how it went. A job that changed the stats loads the page again.
 const run=async(name,args,busy)=>{tell(busy,true);let r;try{r=await api(name,...args)}catch(e){r={ok:false,text:'Something went wrong: '+e}}
   tell(r.text);await load();return r.ok};
-const JOBS={read_games:'Reading your Arena logs. This can take a minute.',update_meta:'Updating the meta. This can take a minute.',install_update:'Downloading the update...'};
+const JOBS={read_games:'Reading your Arena logs. This can take a minute.',update_meta:'Updating the meta. This takes two or three minutes.',install_update:'Downloading the update...',make_backup:'Backing up. Pick where to keep the file.',restore_backup:'Pick your backup file. Restoring can take a minute.'};
+const CHANGES=['read_games','update_meta','restore_backup'];       // these make a new page
 document.querySelectorAll('[data-do]').forEach(b=>b.addEventListener('click',async()=>{
-  const name=b.dataset.do,job=JOBS[name],same=document.querySelectorAll('[data-do="'+name+'"]');
-  if(job){window.appBusy=true;same.forEach(x=>x.disabled=true)}
+  const name=b.dataset.do,job=JOBS[name],all=document.querySelectorAll(Object.keys(JOBS).map(n=>'[data-do="'+n+'"]').join());   // one job at a time
+  if(job){doing=job;window.appBusy=true;all.forEach(x=>x.disabled=true)}
   const ok=await run(name,[],job||'');
-  if(job){window.appBusy=false;same.forEach(x=>x.disabled=false);
-    if(ok&&name!=='install_update'){try{sessionStorage.setItem('appsay',say.textContent)}catch(e){}location.reload()}}
+  if(job){doing='';if(say.textContent===job)tell('');window.appBusy=false;all.forEach(x=>x.disabled=false);
+    if(ok&&CHANGES.includes(name)){try{sessionStorage.setItem('appsay',say.textContent)}catch(e){}location.reload()}}
 }));
 $('s-keep').addEventListener('change',e=>run('set_keep',[e.target.checked],''));
 $('s-start').addEventListener('change',e=>run('set_startup',[e.target.checked],''));
@@ -178,7 +177,6 @@ $('s-scope').addEventListener('change',e=>stream({scope:e.target.value}));$('s-l
 $('s-ranked').addEventListener('change',e=>stream({ranked_only:e.target.checked}));
 $('s-reset').addEventListener('click',async()=>{if(await stream({reset:true}))tell('The overlay counts from 0-0 again.')});
 $('s-copy').addEventListener('click',async()=>tell(await copyText($('s-path').value)?'Copied.':'It could not be copied. Click the path, then press Ctrl+A and Ctrl+C.'));
-if($('s-guess'))$('s-guess').addEventListener('click',()=>run('set_guess',[!S.guess],''));
 $('s-share').addEventListener('click',()=>run('set_sharing',[true],''));$('s-unshare').addEventListener('click',()=>run('set_sharing',[false],''));
 // Deleting can't be undone, so it takes a second press.
 let sure=0;const del=$('s-delete'),calm=()=>{sure=0;del.textContent='Turn off and delete'};

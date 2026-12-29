@@ -372,29 +372,6 @@ def test_update_download_checks_hash(tmp_path):
     assert not (tmp_path / "b").exists()
 
 
-# ---------------- live deck guess window ----------------
-
-def test_deck_guess_switch_and_lines(tmp_path, monkeypatch):
-    monkeypatch.setenv("ARENA_STATS_DATA_DIR", str(tmp_path))
-    from arena_stat_tracker.tracker import app, guesswin
-    assert not guesswin.guess_enabled()
-    guesswin.set_guess_enabled(True)
-    assert guesswin.guess_enabled()
-    assert app.watcher_command(True)[-1] == "--guess" and "--guess" not in app.watcher_command(False)
-    assert guesswin.lines_for(None)[0].startswith("Waiting")
-    snap = {"in_game": True, "guesser_on": True, "opponent_cards_seen": [{"name": "A"}, {"name": "B"}],
-            "opponent_guess": {"archetypes": [{"name": "Azorius Control", "probability": 0.62},
-                                              {"name": "Mono-Red", "probability": 0.2},
-                                              {"name": "Tiny", "probability": 0.001}],
-                               "other_probability": 0.18}}
-    head, rows = guesswin.lines_for(snap)
-    assert head == "From 2 cards they've shown"
-    assert rows == [("Azorius Control", "62%"), ("Mono-Red", "20%"), ("Off-meta deck", "18%")]
-    jace = guesswin.lines_for(dict(snap, opponent_cards_seen=[{"name": "Jace Reawakened"}]))[1]
-    assert jace[-1] == ("Off meta - Jace", "18%")
-    assert "Update meta" in guesswin.lines_for(dict(snap, opponent_guess={"no_meta": True}))[0]
-
-
 def test_refresh_after_match_never_raises(tmp_path, monkeypatch):
     import json
     monkeypatch.setenv("ARENA_STATS_DATA_DIR", str(tmp_path))
@@ -462,26 +439,23 @@ def test_store_package_off_outside_windows_store():
     assert update.store_package() is False
 
 
-def test_store_version_has_no_live_deck_guess(tmp_path, monkeypatch):
+def test_no_live_deck_guess(tmp_path, monkeypatch):
+    """A switch left on by an older version, or its old arguments, do nothing now."""
     import sys
     from arena_stat_tracker.logreader import cli
-    from arena_stat_tracker.tracker import app, dashboard, guesswin, update
+    from arena_stat_tracker.tracker import app, dashboard, settings_page, stream, update
     monkeypatch.setenv("ARENA_STATS_DATA_DIR", str(tmp_path))
-    guesswin.set_guess_enabled(True)              # left on by the regular installer
+    stream.save_app(deck_guess=True)
     calls = []
     monkeypatch.setattr(cli, "main", lambda args: calls.append(args))
+    app.main(["--watcher", "--guess"])
+    assert "--guess" not in calls[0] and "--guess" not in app.watcher_command()
+    assert "guesser" not in dict(dashboard.sections()) and "Deck guess" not in settings_page.body()
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     monkeypatch.setattr(sys, "executable", str(tmp_path / "ArenaStatTracker.exe"))
-    assert guesswin.available() and guesswin.guess_enabled()
-    app.main(["--watcher", "--guess"])
+    assert not update.store_package()
     (tmp_path / update.STORE_MARKER).write_text("x")
     assert update.store_package() and not update.can_self_update()
-    assert not guesswin.available() and not guesswin.guess_enabled()
-    app.main(["--watcher", "--guess"])
-    assert "--guess" in calls[0] and "--guess" not in calls[1]
-    assert "guesser" not in dict(dashboard.sections())
-    monkeypatch.setattr(sys, "frozen", False)
-    assert "guesser" in dict(dashboard.sections())
 
 
 def test_store_version_keeps_stats_in_its_package_folder(tmp_path, monkeypatch):

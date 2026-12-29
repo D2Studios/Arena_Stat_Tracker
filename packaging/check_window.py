@@ -18,7 +18,7 @@ import traceback
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [HERE, os.path.join(HERE, "tests")]
-folder = tempfile.mkdtemp(prefix="window-check-")
+folder = tempfile.mkdtemp(prefix="window check é ")
 os.environ["ARENA_STATS_DATA_DIR"] = os.path.join(folder, "data")
 os.environ["ARENA_STATS_ARENA_LOG_DIR"] = os.path.join(folder, "arena")
 PORT = 9333
@@ -30,11 +30,30 @@ problems: list[str] = []
 opened: list[str] = []
 
 
-def press_save(name: str) -> None:
+def pick_file(path: str) -> None:
+    """Type a path in Windows' own Open window and press Open."""
+    import ctypes
+    user32 = ctypes.windll.user32
+    end = time.monotonic() + 30
+    while time.monotonic() < end:
+        dialog = user32.FindWindowW("#32770", "Open")
+        if dialog:
+            time.sleep(1)
+            box = dialog
+            for kind in ("ComboBoxEx32", "ComboBox", "Edit"):
+                box = user32.FindWindowExW(box, None, kind, None)
+            user32.SendMessageW(box, 0x000C, 0, ctypes.c_wchar_p(path))     # WM_SETTEXT
+            user32.PostMessageW(dialog, 0x0111, 1, 0)
+            return
+        time.sleep(0.2)
+    raise RuntimeError("no Open window")
+
+
+def press_save(name: str, folder: str = "Downloads", keep: str = "") -> None:
     """Press Save in Windows' own save window, and check that the file lands on the disk."""
     import ctypes
     user32 = ctypes.windll.user32
-    target = os.path.join(os.path.expanduser("~"), "Downloads", name)
+    target = os.path.join(os.path.expanduser("~"), folder, name)
     end = time.monotonic() + 30
     while time.monotonic() < end:
         dialog = user32.FindWindowW("#32770", "Save As")
@@ -48,7 +67,7 @@ def press_save(name: str) -> None:
     while time.monotonic() < end:
         if os.path.exists(target) and os.path.getsize(target):
             print("saved:", name, os.path.getsize(target), "bytes")
-            os.remove(target)
+            shutil.move(target, keep) if keep else os.remove(target)
             return
         time.sleep(0.2)
     raise RuntimeError(f"{target} wasn't saved")
@@ -83,6 +102,16 @@ def click_through(api) -> None:
         page.click("#settings [data-do=read_games]")
         page.wait_for_function("document.getElementById('appsay').textContent.startsWith('Past games read')", timeout=60_000)
         assert page.is_visible("#settings"), "the page moved after Read past games"
+        from arena_stat_tracker.tracker import backup
+        kept = os.path.join(folder, "backup.zip")
+        page.click("#settings [data-do=make_backup]")
+        press_save(backup.file_name(), "Documents", kept)
+        page.wait_for_function("document.getElementById('appsay').textContent.startsWith('Backed up 1 game to')")
+        page.click("#settings [data-do=restore_backup]")
+        pick_file(kept)
+        page.wait_for_function("document.getElementById('appsay').textContent.startsWith('Restored. Every game')", timeout=30_000)
+        assert appwindow._running(api._watcher), "restoring stopped the tracking"
+        print("backed up and restored:", os.path.getsize(kept), "bytes")
         page.click("nav [data-s=history]")
         page.fill("#matchfind", "nothing has this")
         assert not page.is_visible("#matchlist .matches")
