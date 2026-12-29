@@ -1,7 +1,7 @@
 """The app's window: what its Settings page can ask for, and when the browser is used instead."""
 import re
 
-from arena_stat_tracker.tracker import app, appwindow, dashboard, guesswin, settings_page, share, stream, update
+from arena_stat_tracker.tracker import app, appwindow, dashboard, db, guesswin, settings_page, share, stream, update, winstate
 
 
 def _api(tmp_path, monkeypatch):
@@ -55,12 +55,39 @@ def test_store_version_offers_no_deck_guess(tmp_path, monkeypatch):
 
 def test_small_window_when_the_page_cannot_be_shown(monkeypatch):
     used = []
-    monkeypatch.setattr(app, "small_window", lambda minimized=False: used.append(minimized) or 0)
+    monkeypatch.setattr(app, "small_window", lambda minimized=False, copy=None: used.append(minimized) or 0)
     monkeypatch.setattr(appwindow, "available", lambda: False)
     app.run_window(True)
     monkeypatch.setattr(appwindow, "available", lambda: True)
-    monkeypatch.setattr(appwindow, "run", lambda minimized: False)      # the page never came up
+    monkeypatch.setattr(appwindow, "run", lambda minimized, copy: False)      # the page never came up
     app.run_window(False)
-    monkeypatch.setattr(appwindow, "run", lambda minimized: True)
+    monkeypatch.setattr(appwindow, "run", lambda minimized, copy: True)
     app.run_window(False)
     assert used == [True, False]
+
+
+def test_a_second_start_leaves_the_first_one_open(monkeypatch):
+    monkeypatch.setattr(app, "small_window", lambda *a: 1 / 0)
+    monkeypatch.setattr(appwindow, "available", lambda: 1 / 0)
+    asked = []
+    monkeypatch.setattr(winstate, "claim", lambda quiet: asked.append(quiet))
+    assert app.run_window(False) == 0 and app.run_window(True) == 0 and asked == [False, True]
+
+
+def test_window_place_is_only_used_when_it_makes_sense(tmp_path, monkeypatch):
+    _api(tmp_path, monkeypatch)
+    assert winstate.load_place() is None
+    path = tmp_path / "data" / "tracker" / "window.json"
+    path.parent.mkdir(parents=True)
+    for bad in ("", "[]", '{"rect": [0, 0, 10]}', '{"rect": [0, 0, 10, 10]}', '{"rect": null}'):
+        path.write_text(bad)
+        assert winstate.load_place() is None
+    path.write_text('{"rect": [-1500, 20, -300, 800], "maximized": true}')
+    assert winstate.load_place() == {"rect": [-1500, 20, -300, 800], "maximized": True}
+
+
+def test_old_meta_list_is_known(tmp_path, monkeypatch):
+    api = _api(tmp_path, monkeypatch)
+    assert api.state()["meta_days"] is None             # no list yet, so nothing to remind about
+    page = dashboard.render_html(dashboard.build_data(db.connect(":memory:")))
+    assert page.count("metaold\"") == 2 and page.count("id=metalater") == 1

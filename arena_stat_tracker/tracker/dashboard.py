@@ -829,7 +829,7 @@ def render_html(data: dict) -> str:
 
     overview = section("overview", "Overview",
                        f"Last game {E(_when(last))}." if last else "No games yet.",
-                       _welcome() + (by_type(overview_body) if played else SETUP))
+                       settings_page.meta_old("overview") + _welcome() + (by_type(overview_body) if played else SETUP))
 
     def _cell(d: dict) -> str:
         if not d["matches"]:
@@ -963,7 +963,7 @@ def render_html(data: dict) -> str:
 
     meta_top = ""
     meta_sec = section("meta", "Meta", "The current Standard meta, and how you do against it.",
-                       meta_top + by_part("meta", meta_part))
+                       settings_page.meta_old("meta") + meta_top + by_part("meta", meta_part))
     allstats = section("allstats", "All stats", "The rest of your numbers: hands, mulligans, play and draw, and when you play. "
                        "Shuffle checks are on the Luck page.",
                        by_part("allstats", lambda v, *_: _all_html(v["all"])))

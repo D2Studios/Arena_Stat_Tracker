@@ -149,13 +149,16 @@ def set_icon(root) -> None:
 
 def run_window(minimized: bool = False) -> int:
     """The app's window (appwindow.py), or the small one where Windows can't show pages inside an app."""
-    from . import appwindow
-    if appwindow.available() and appwindow.run(minimized):
+    from . import appwindow, winstate
+    copy = winstate.claim(quiet=minimized)
+    if copy is None:
+        return 0            # it's already open, and has come to the front
+    if appwindow.available() and appwindow.run(minimized, copy):
         return 0
-    return small_window(minimized)
+    return small_window(minimized, copy)
 
 
-def small_window(minimized: bool = False) -> int:
+def small_window(minimized: bool = False, copy=None) -> int:
     """Status and buttons only; the stats page opens in the browser."""
     import tkinter as tk
     root = tk.Tk()
@@ -344,6 +347,15 @@ def small_window(minimized: bool = False) -> int:
     refresh()
     overlay_tick()
     check_updates()
+
+    def answer_other_starts() -> None:
+        if copy.asked():
+            root.deiconify()
+            root.lift()
+            root.focus_force()
+        root.after(500, answer_other_starts)
+    if copy:
+        answer_other_starts()
     if minimized:
         root.iconify()
     root.mainloop()

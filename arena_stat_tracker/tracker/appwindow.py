@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from .. import paths
-from . import PRIVACY_URL, guesswin, share, stream, update
+from . import PRIVACY_URL, guesswin, share, stream, update, winstate
 
 TITLE = "Arena Stat Tracker"
 SIZE, MIN_SIZE = (1240, 860), (760, 480)
@@ -102,7 +102,7 @@ class Api:
             "sharing": {"available": share.available(), "on": bool(sharing.get("enabled")), "sent": len(sharing.get("sent", []))},
             "stream": {**overlay, "path": stream.page_path(), "how": stream.HOW_TO.format(w=w, h=h)},
             "guess": guesswin.guess_enabled() if guesswin.available() else None,
-            "styles": self._styles(),
+            "styles": self._styles(), "meta_days": _meta_days(),
         }
 
     def _styles(self) -> list[dict]:
@@ -278,6 +278,16 @@ class Api:
         _stop(self._guess)
 
 
+def _meta_days() -> Optional[int]:
+    """How old the downloaded meta list is, in whole days (None if there is none)."""
+    try:
+        from ..guesser.meta import load_meta
+        meta = load_meta(None, include_custom=False)
+        return int(meta.age_days) if meta.archetypes and meta.age_days is not None else None
+    except Exception:
+        return None
+
+
 def _running(p: Optional[subprocess.Popen]) -> bool:
     return p is not None and p.poll() is None
 
@@ -318,8 +328,10 @@ def _prepare_view(failed: Callable[[], None]) -> None:
     EdgeChrome.on_webview_ready = on_ready
 
 
-def run(minimized: bool = False, wait_s: float = WAIT_S, started: Optional[Callable[[Api], None]] = None) -> bool:
+def run(minimized: bool = False, copy: Optional[winstate.OneCopy] = None, wait_s: float = WAIT_S,
+        started: Optional[Callable[[Api], None]] = None) -> bool:
     """Show the window until it's closed. False if the page never came up, so the caller can fall back.
+    ``copy`` is this start's claim to be the only one running.
     ``started`` is called with the Api once the window runs (for the build machine's check)."""
     import webview
 
@@ -350,7 +362,31 @@ def run(minimized: bool = False, wait_s: float = WAIT_S, started: Optional[Calla
             print("window: the stats page didn't come up, so the browser is used instead")
             failed.append(True)
             window.destroy()
-    window.events.closed += lambda *_: api._closed.set()
+    hwnd = [0]
+
+    def place(*_) -> None:
+        hwnd[0] = window.native.Handle.ToInt64()
+        winstate.restore_place(hwnd[0])
+
+    def shown(*_) -> None:
+        if not minimized and (winstate.load_place() or {}).get("maximized"):
+            winstate.maximize(hwnd[0])
+
+    def closed(*_) -> None:
+        api._closed.set()
+        if copy and not failed:
+            copy.release()          # the background work takes a moment to stop; a new start needn't wait for it
+
+    def answer_other_starts() -> None:
+        while not api._closed.is_set():
+            if copy.asked(500):
+                winstate.bring_up(hwnd[0])
+    window.events.before_show += place
+    window.events.shown += shown
+    window.events.closing += lambda *_: _quiet(lambda: winstate.save_place(hwnd[0]))()
+    window.events.closed += closed
+    if copy:
+        threading.Thread(target=answer_other_starts, daemon=True).start()
     try:
         _prepare_view(broken.set)
         webview.start(background, gui="edgechromium", private_mode=False, storage_path=storage_dir())

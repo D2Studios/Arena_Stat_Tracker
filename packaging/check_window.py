@@ -7,7 +7,9 @@ window's own WebView2). It fails if the page doesn't come up, a script breaks or
 from __future__ import annotations
 
 import os
+import json
 import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -21,7 +23,7 @@ os.environ["ARENA_STATS_DATA_DIR"] = os.path.join(folder, "data")
 os.environ["ARENA_STATS_ARENA_LOG_DIR"] = os.path.join(folder, "arena")
 PORT = 9333
 
-from arena_stat_tracker.tracker import app, appwindow  # noqa: E402
+from arena_stat_tracker.tracker import app, appwindow, winstate  # noqa: E402
 from synthetic_log import build  # noqa: E402
 
 problems: list[str] = []
@@ -104,6 +106,31 @@ def click_through(api) -> None:
         problems.append("Data folder didn't open anything")
 
 
+PLACE, MOVED = [60, 40, 1000, 700], [90, 70, 1090, 740]
+
+
+def check_place_and_second_start(hwnd: int) -> None:
+    """It opened where window.json said, and starting the app again brings this window up instead of a second one."""
+    import ctypes
+    user32 = winstate._user32()
+
+    def rect() -> list[int]:
+        p = winstate._placement()
+        user32.GetWindowPlacement(hwnd, ctypes.byref(p))
+        return [p.normal.left, p.normal.top, p.normal.right, p.normal.bottom]
+    assert rect() == PLACE, f"opened at {rect()}, not {PLACE}"
+    user32.ShowWindow(hwnd, 6)          # minimize
+    time.sleep(1)
+    assert user32.IsIconic(hwnd)
+    again = subprocess.run([sys.executable, "-m", app.__name__], cwd=HERE, timeout=30)
+    assert again.returncode == 0, f"the second start ended with {again.returncode}"
+    assert not user32.IsIconic(hwnd), "the window didn't come back up"
+    left, top, right, bottom = MOVED
+    ctypes.windll.user32.SetWindowPos(ctypes.c_void_p(hwnd), None, left, top, right - left, bottom - top, 0x14)
+    time.sleep(1)
+    print("place kept, second start answered")
+
+
 def report_downloads() -> None:
     from webview.platforms.edgechromium import EdgeChrome
     ask = EdgeChrome.on_download_starting
@@ -116,10 +143,16 @@ def report_downloads() -> None:
     EdgeChrome.on_download_starting = on_download
 
 
+def window_handle() -> int:
+    import webview
+    return webview.windows[0].native.Handle.ToInt64()
+
+
 def started(api) -> None:
     def go() -> None:
         try:
             click_through(api)
+            check_place_and_second_start(window_handle())
         except Exception:
             problems.append(traceback.format_exc())
         finally:
@@ -132,6 +165,9 @@ def main() -> int:
     with open(os.path.join(os.environ["ARENA_STATS_ARENA_LOG_DIR"], "Player.log"), "w", encoding="utf-8") as fh:
         # One made-up game from two hours ago, read in with Read past games.
         fh.write("".join(build()).replace("18000000", str(int(time.time()) - 7200)[:8]))
+    os.makedirs(os.path.dirname(winstate.place_path()))
+    with open(winstate.place_path(), "w", encoding="utf-8") as fh:
+        json.dump({"rect": PLACE, "maximized": False}, fh)
     app.open_file = opened.append           # don't open Explorer on the build machine
     if not appwindow.available():
         print("WebView2 or pywebview is missing here")
@@ -140,9 +176,11 @@ def main() -> int:
     report_downloads()
     webview.settings["REMOTE_DEBUGGING_PORT"] = PORT
     begun = time.monotonic()
-    if not appwindow.run(started=started):
+    if not appwindow.run(copy=winstate.claim(), started=started):
         problems.append("the window gave up, so the browser would be used")
     print(f"window closed after {time.monotonic() - begun:.0f} s")
+    if (winstate.load_place() or {}).get("rect") != MOVED and not problems:
+        problems.append(f"closed at {MOVED}, but remembered {winstate.load_place()}")
     for p in problems:
         print("PROBLEM:", p)
     shutil.rmtree(folder, ignore_errors=True)

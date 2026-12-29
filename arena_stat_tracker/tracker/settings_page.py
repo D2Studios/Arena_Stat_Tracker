@@ -41,6 +41,13 @@ NAV = ('<div class="navfoot inapp"><button data-s="settings">Settings</button>'
 ALERT = '<div class="card alert inapp" id="appalert" role="alert" hidden><h2></h2><div class="sub"></div></div>'
 
 
+def meta_old(where: str) -> str:
+    """A reminder that shows once the meta list is a week old. On the Overview it can be put off."""
+    later = _button("Not now", "id=metalater") if where == "overview" else ""
+    return (f'<div class="card inapp metaold" data-where="{where}" hidden><div class="setrow"><span class="sub"></span>'
+            f'{_button("Update meta", "data-do=update_meta")}{later}</div></div>')
+
+
 def _options(items: dict) -> str:
     return "".join(f'<option value="{E(k)}">{E(v)}</option>' for k, v in items.items())
 
@@ -123,6 +130,9 @@ const draw=()=>{
   const bad=!S.log_found?['Arena\'s log wasn\'t found','Start Arena once on this PC. Your games can\'t be saved until then.']:
     S.detailed===false?['Detailed Logs is off in Arena','Your games can\'t be saved until it\'s on. '+S.arena_help]:null;
   $('appalert').hidden=!bad;if(bad){$('appalert').querySelector('h2').textContent=bad[0];$('appalert').querySelector('.sub').textContent=bad[1]}
+  const old=S.meta_days!==null&&S.meta_days>=7,put_off=Date.now()-(+localStorage.getItem('metaLater')||0)<7*864e5;
+  document.querySelectorAll('.metaold').forEach(m=>{m.hidden=!old||(m.dataset.where==='overview'&&put_off);
+    m.querySelector('.sub').textContent='Your meta list is '+S.meta_days+' days old, so newer decks may be missing or named wrong.'});
   $('s-update').hidden=!S.update;if(S.update){$('s-update').querySelector('span').textContent='Version '+S.update.version+' is available.';
     $('s-update').querySelector('button').textContent=S.update.install?'Update now':"See what's new"}
   const deck=$('s-deck'),was=deck.value,names=S.styles.map(d=>d.deck);
@@ -148,6 +158,7 @@ document.querySelectorAll('[data-do]').forEach(b=>b.addEventListener('click',asy
   if(job){window.appBusy=false;same.forEach(x=>x.disabled=false);
     if(ok&&name!=='install_update'){try{sessionStorage.setItem('appsay',say.textContent)}catch(e){}location.reload()}}
 }));
+$('metalater').addEventListener('click',()=>{localStorage.setItem('metaLater',Date.now());draw()});
 $('s-deck').addEventListener('change',style);
 $('s-style').addEventListener('change',async()=>{if(await run('set_style',[$('s-deck').value,$('s-style').value],'Saving...'))stale=true});
 // The other pages were drawn before a style changed, so they're loaded again when one is opened.
