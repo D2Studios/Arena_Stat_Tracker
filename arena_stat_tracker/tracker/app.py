@@ -542,7 +542,9 @@ def _ensure_streams() -> None:
     if sys.stdout is not None and sys.stderr is not None:
         return
     os.makedirs(paths.data_dir(), exist_ok=True)
-    fh = open(os.path.join(paths.data_dir(), "tracker.log"), "a", encoding="utf-8", buffering=1)
+    log = os.path.join(paths.data_dir(), "tracker.log")
+    big = os.path.exists(log) and os.path.getsize(log) > 1_000_000
+    fh = open(log, "w" if big else "a", encoding="utf-8", buffering=1)
     if sys.stdout is None:
         sys.stdout = fh
     if sys.stderr is None:

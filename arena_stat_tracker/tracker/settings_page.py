@@ -185,7 +185,7 @@ let sure=0;const del=$('s-delete'),calm=()=>{sure=0;del.textContent='Turn off an
 del.addEventListener('click',()=>{if(!sure){sure=setTimeout(calm,8000);del.textContent='Press again to delete every game you sent';return}
   clearTimeout(sure);calm();run('delete_shared',[],'Asking the study to delete your games...')});
 try{const t=sessionStorage.getItem('appsay');if(t){sessionStorage.removeItem('appsay');tell(t)}}catch(e){}
-let up=false;const ready=()=>{if(up)return;up=true;load();setInterval(()=>{if(!window.appBusy)load()},30000)};
+let up=false;const ready=()=>{if(up)return;up=true;load();setInterval(()=>{if(!window.appBusy)load()},25000)};      // not a divisor of the page's 60 s refresh: an answer that comes back mid-refresh fails
 if(window.pywebview&&window.pywebview.api&&window.pywebview.api.state)ready();else addEventListener('pywebviewready',ready);
 })();
 """
