@@ -13,6 +13,9 @@ on:
       built:
         description: Use the package from this earlier run
         default: ''
+      machine:
+        description: Another Windows machine type, when GitHub has none free of the usual one
+        default: windows-latest
   push:
     branches: [main]
     paths: ["packaging/**", "arena_stat_tracker/tracker/**", "arena_stat_tracker/__init__.py", ".github/workflows/installer.yml"]
@@ -26,7 +29,7 @@ permissions:
 jobs:
   build:
     if: ${{ !inputs.built }}
-    runs-on: windows-latest
+    runs-on: ${{ inputs.machine || 'windows-latest' }}
     continue-on-error: ${{ inputs.trial == true }}
     timeout-minutes: 30
     steps:
@@ -86,7 +89,7 @@ jobs:
   update:
     needs: build
     if: ${{ !cancelled() && needs.build.result != 'failure' }}
-    runs-on: windows-latest
+    runs-on: ${{ inputs.machine || 'windows-latest' }}
     continue-on-error: ${{ inputs.trial == true }}
     timeout-minutes: 20
     strategy:

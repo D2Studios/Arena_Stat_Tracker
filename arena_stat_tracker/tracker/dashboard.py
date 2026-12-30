@@ -1,14 +1,15 @@
 """The stat tracker dashboard: one HTML page built from the game database.
 
 ``arena-dashboard`` writes ``<data dir>\\tracker\\dashboard.html`` and opens it in your browser.
-The watcher rebuilds it after each game once it exists, and the page reloads itself every
-minute, so an open tab stays current. Everything is in the one file: no server, no web
-requests, no account, no Claude.
+The watcher rebuilds it after each game once it exists. An open page looks every 20 seconds if that
+happened (``dashboard-stamp.js``) and reloads itself only then. Everything is in the one file: no
+server, no web requests, no account, no Claude.
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import html
 import json
 import os
@@ -450,8 +451,13 @@ document.querySelectorAll('.pill').forEach(b=>b.addEventListener('click',()=>{pa
 sessionStorage.setItem('page',0);sessionStorage.setItem('scope',b.dataset.scope)}));
 document.querySelectorAll('.gtb').forEach(b=>b.addEventListener('click',()=>{page=0;gtype(b.dataset.gt);
 sessionStorage.setItem('page',0);sessionStorage.setItem('gt',b.dataset.gt)}));
-// Pick up new games every minute, but never while something is being typed or picked, on the Settings and Stream overlay pages or during a job.
-setInterval(()=>{const a=document.activeElement;if(!window.appBusy&&document.getElementById('settings').hidden&&document.getElementById('stream').hidden&&!(a&&a.closest('input,select,textarea,.wi')))location.reload()},60000);
+// Look for a newly written page (its stamp file) and load that one, but never while something is being typed or picked, on the Settings and Stream overlay pages or during a job.
+setInterval(()=>{const a=document.activeElement;if(!window.appBusy&&document.getElementById('settings').hidden&&document.getElementById('stream').hidden&&!(a&&a.closest('input,select,textarea,.wi'))){
+  const s=document.createElement('script');s.src='__STAMP__?'+Date.now();s.onerror=()=>s.remove();
+  s.onload=()=>{s.remove();const got=window.pageStamp;
+    // Once per stamp: if the app and its watcher wrote at the same time, the page may never match it.
+    if(got!==document.documentElement.dataset.stamp&&sessionStorage.getItem('stamp')!==got){sessionStorage.setItem('stamp',got);location.reload()}};
+  document.head.append(s)}},20000);
 gtype(sessionStorage.getItem('gt')||'all');show(sessionStorage.getItem('s')||'overview');scope(sessionStorage.getItem('scope')||'all');
 """
 
@@ -974,11 +980,17 @@ def write_dashboard(conn: sqlite3.Connection, path: Optional[str] = None) -> str
         replays.write_page()
     whatif.write_cards(os.path.dirname(os.path.abspath(path)))
     text = render_html(data)
+    stamp = hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+    news = os.path.splitext(path)[0] + "-stamp.js"
+    text = text.replace("<html ", f'<html data-stamp="{stamp}" ', 1).replace("__STAMP__", os.path.basename(news), 1)
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     tmp = f"{path}.{os.getpid()}.tmp"       # the app and its watcher can both be writing it
     with open(tmp, "w", encoding="utf-8") as fh:
         fh.write(text)
     paths.replace_file(tmp, path)
+    with open(tmp, "w", encoding="utf-8") as fh:
+        fh.write(f'window.pageStamp="{stamp}";')
+    paths.replace_file(tmp, news)           # after the page: an open one loads the new page when it sees this
     return path
 
 
