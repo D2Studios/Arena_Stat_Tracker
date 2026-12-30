@@ -187,6 +187,23 @@ def test_dashboard_page(tmp_path, monkeypatch):
     assert "Arena Stat Tracker" in open(out, encoding="utf-8").read()
 
 
+def test_open_page_reloads_only_for_new_stats(tmp_path, monkeypatch):
+    from arena_stat_tracker.tracker import dashboard
+    monkeypatch.setenv("ARENA_STATS_DATA_DIR", str(tmp_path))
+    conn, path, news = _stats_db(), tmp_path / "d.html", tmp_path / "d-stamp.js"
+
+    def written() -> str:
+        dashboard.write_dashboard(conn, str(path))
+        stamp = news.read_text(encoding="utf-8").split('"')[1]
+        page = path.read_text(encoding="utf-8")
+        assert f'data-stamp="{stamp}"' in page and "d-stamp.js?" in page and "__STAMP__" not in page
+        return stamp
+    first = written()
+    assert written() == first               # the same stats: nothing to reload for
+    db.sync_shuffle(conn, [_rec("x1", ms=_day_ms(12, 15))])
+    assert written() != first
+
+
 def test_dashboard_all_stats(tmp_path, monkeypatch):
     from arena_stat_tracker.tracker import dashboard
     monkeypatch.setenv("ARENA_STATS_DATA_DIR", str(tmp_path))

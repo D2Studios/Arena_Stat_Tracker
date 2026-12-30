@@ -128,6 +128,17 @@ def click_through(api) -> None:
         page.click("text=Back to stats")
         page.wait_for_selector("#history:visible")
         page.wait_for_function("document.getElementById('watchtext').textContent !== 'Starting...'")
+        page.evaluate("window.before = true")
+        page.wait_for_timeout(45_000)               # two looks at the stamp file
+        assert page.evaluate("window.before"), "the page reloads with nothing new"
+        from arena_stat_tracker.tracker import dashboard
+        news = dashboard.dashboard_path().replace(".html", "-stamp.js")
+        assert os.path.exists(news)
+        with open(news, "w", encoding="utf-8") as fh:
+            fh.write('window.pageStamp="new";')
+        page.wait_for_function("window.before === undefined", timeout=45_000)
+        page.wait_for_function("document.getElementById('watchtext').textContent !== 'Starting...'")
+        print("reloaded only when there was something new")
         page.click("nav [data-s=export]")
         page.click(".excsv[data-t=matches]", no_wait_after=True)
         press_save("arena-matches.csv")

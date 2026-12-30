@@ -246,8 +246,8 @@ All stats has the rest: hands, mulligans, play and draw, and your record by hour
   stats on this PC: nothing here is removed, and a game in both places is kept once. The Microsoft Store version's data folder is deleted when
   you uninstall it, so back up first. Arena's own logs aren't in the backup.
 - **Deck styles** in the app's Settings corrects a wrong style guess for an opponent deck (saved in `tracker\deck_styles.json`).
-Once the page exists, the watcher rebuilds it after each game, and the page reloads itself
-every minute, so an open tab stays current.
+Once the page exists, the watcher rebuilds it after each game. An open page reloads itself only when that
+happened (it looks at `dashboard-stamp.js` every 20 seconds).
 
 
 ## Sharing for the shuffle study (optional, off by default)
